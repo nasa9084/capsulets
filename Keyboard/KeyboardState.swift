@@ -108,7 +108,10 @@ final class KeyboardState: ObservableObject {
 
     weak var controller: UIInputViewController?
 
-    private var proxy: (any UITextDocumentProxy)? { controller?.textDocumentProxy }
+    /// テストのときに、本物の入力欄の代わりに使うもの
+    var proxyOverride: (any UITextDocumentProxy)?
+
+    private var proxy: (any UITextDocumentProxy)? { proxyOverride ?? controller?.textDocumentProxy }
     /// 変換エンジン。辞書の読み込みが走るので最初の入力まで作らない。
     /// 作り直すたびに辞書を読み直してメモリが増えていくので、プロセスの中で 1 つだけ作って使い回す
     private static var sharedConverter: KanaKanjiConverter?

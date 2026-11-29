@@ -283,6 +283,7 @@ struct CandidateBar: View {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(pressed == index ? accent.opacity(0.3) : Color.clear)
             )
+            .accessibilityIdentifier(index == Self.clipboardIndex ? "candidate-clipboard" : "candidate-\(index)")
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .named(Self.space))
             } action: { frame in
@@ -449,6 +450,10 @@ struct FlickKey: View {
                 }
             }
             .foregroundStyle(Color.primary)
+            // 読み上げとテストから、キー 1 つとして見えるようにする
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title ?? labels[0])
+            .accessibilityIdentifier("flick-\(labels[0])")
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(KeyboardView.coordinateSpace))
                     .onChanged { value in
@@ -480,7 +485,7 @@ struct FlickKey: View {
         ))
     }
 
-    private static func kanaDirection(from start: CGPoint, to location: CGPoint, labels: [String]) -> Int {
+    static func kanaDirection(from start: CGPoint, to location: CGPoint, labels: [String]) -> Int {
         let (dx, dy) = (location.x - start.x, location.y - start.y)
         guard max(abs(dx), abs(dy)) >= Self.threshold else { return 0 }
         let index: Int
