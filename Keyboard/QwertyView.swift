@@ -51,6 +51,7 @@ struct QwertyKeys: View {
                         Image(systemName: "face.smiling").font(.system(size: 20))
                     }
                     .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
+                    .accessibilityIdentifier("emoji-open")
                     .frame(width: unit)
                 }
                 DeleteKey(
@@ -73,6 +74,7 @@ struct QwertyKeys: View {
                 )
                 .frame(width: bottomSideWidth)
                 FunctionKey(label: .symbol("keyboard.chevron.compact.down")) { state.dismissKeyboard() }
+                    .accessibilityIdentifier("dismiss")
                     .frame(width: unit)
                 Button {
                     state.space()
@@ -83,10 +85,13 @@ struct QwertyKeys: View {
                 // 矢印 2 つは、すき間を詰めてひとまとまりに見せる
                 HStack(spacing: 1) {
                     FunctionKey(label: .symbol("arrow.left")) { state.moveCursor(-1) }
+                        .accessibilityIdentifier("cursor-left")
                     FunctionKey(label: .symbol("arrow.right")) { state.moveCursor(1) }
+                        .accessibilityIdentifier("cursor-right")
                 }
                 .frame(width: unit * 1.9)
                 FunctionKey(label: .symbol("return")) { state.enter() }
+                    .accessibilityIdentifier("return")
                     .frame(width: bottomSideWidth)
             }
         }
@@ -117,6 +122,7 @@ struct QwertyKeys: View {
             FunctionKey(label: .text(state.symbolPage == 0 ? "#+=" : "123")) { state.toggleSymbolPage() }
         } else {
             FunctionKey(label: .symbol(shiftSymbol)) { state.toggleShift() }
+                .accessibilityIdentifier("shift")
         }
     }
 
@@ -141,6 +147,10 @@ struct LetterKey: View {
                 Text(label).font(.system(size: 22))
             }
             .foregroundStyle(Color.primary)
+            // 読み上げとテストから、キー 1 つとして見えるようにする
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier("key-\(label)")
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in

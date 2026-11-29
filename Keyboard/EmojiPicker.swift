@@ -163,6 +163,7 @@ struct EmojiPicker: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("emoji-\(emoji)")
                             }
                         }
                         .padding(.horizontal, 6)

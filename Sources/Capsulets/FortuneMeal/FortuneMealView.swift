@@ -72,6 +72,7 @@ struct FortuneMealView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityIdentifier("meal-add")
                     .padding(.trailing, 8)
                     Menu {
                         Picker("並び順", selection: $sortOrder) {
@@ -82,6 +83,7 @@ struct FortuneMealView: View {
                     } label: {
                         Image(systemName: "arrow.up.arrow.down")
                     }
+                    .accessibilityIdentifier("meal-sort")
                     .padding(.trailing, 8)
                     Menu {
                         Button("すべて選択") { setAll(true) }
@@ -89,6 +91,7 @@ struct FortuneMealView: View {
                     } label: {
                         Image(systemName: "checklist")
                     }
+                    .accessibilityIdentifier("meal-select")
                 }
             }
         }
@@ -187,6 +190,7 @@ struct FortuneMealView: View {
                 .foregroundStyle(.secondary)
             Text(result ?? " ")
                 .font(.system(size: 40, weight: .bold))
+                .accessibilityIdentifier("meal-result")
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
 
@@ -381,11 +385,13 @@ struct MealRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .accessibilityIdentifier("meal-\(meal.name)")
 
             Button(action: onEdit) {
                 Image(systemName: "info.circle")
             }
             .buttonStyle(.borderless)
+            .accessibilityIdentifier("meal-info-\(meal.name)")
         }
     }
 }

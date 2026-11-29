@@ -18,6 +18,13 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
         marked = ""
     }
 
+    /// アプリの側が入力欄を空にする（LINE で送信したときなど）。変換中の文字も一緒に消える
+    func clearByHostApp() {
+        before = ""
+        after = ""
+        marked = ""
+    }
+
     // MARK: - UITextDocumentProxy
 
     var documentContextBeforeInput: String? { before + marked }

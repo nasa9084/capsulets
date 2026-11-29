@@ -31,6 +31,7 @@ struct CandidatePanel: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("panel-candidate-\(index)")
                             .id(index)
                         }
                     }
@@ -73,6 +74,7 @@ struct CandidatePanel: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("panel-close")
         }
         .background(Color(uiColor: .systemBackground))
     }
@@ -80,7 +82,9 @@ struct CandidatePanel: View {
     private var bottomBar: some View {
         HStack(spacing: 1) {
             FunctionKey(label: .symbol("arrow.left.to.line")) { state.moveCursor(-1) }
+                .accessibilityIdentifier("range-shrink")
             FunctionKey(label: .symbol("arrow.right.to.line")) { state.moveCursor(1) }
+                .accessibilityIdentifier("range-extend")
             FunctionKey(label: .text("次候補")) { state.nextCandidate() }
                 .frame(maxWidth: .infinity)
                 .layoutPriority(1)

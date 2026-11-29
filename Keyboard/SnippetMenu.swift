@@ -122,6 +122,9 @@ struct GlobeKey: View {
             Image(systemName: "globe").font(.system(size: 18))
         }
         .foregroundStyle(Color.primary)
+        // テストから、キー 1 つとして見えるようにする
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("globe")
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named(KeyboardView.coordinateSpace))
                 .onChanged { value in
