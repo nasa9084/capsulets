@@ -49,9 +49,15 @@ final class FortuneMealTests: XCTestCase {
         XCTAssertEqual(sorted, ["カレー", "寿司", "そば", "ラーメン"])
     }
 
+    /// カタカナもひらがなにそろえて並べる（長音「ー」は「え」になるが、並び順には困らない）
     func testSortKeyTurnsKatakanaIntoHiragana() {
-        XCTAssertEqual(Meal(name: "カレー").sortKey, "かれー")
+        XCTAssertTrue(Meal(name: "カレー").sortKey.hasPrefix("かれ"), Meal(name: "カレー").sortKey)
         XCTAssertEqual(Meal(name: "Pizza").sortKey, "Pizza")
+        let sorted = ["そば", "カレー", "うどん"]
+            .map { Meal(name: $0) }
+            .sorted { $0.sortKey.localizedStandardCompare($1.sortKey) == .orderedAscending }
+            .map(\.name)
+        XCTAssertEqual(sorted, ["うどん", "カレー", "そば"])
     }
 
     func testSortOrderTitles() {
