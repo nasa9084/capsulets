@@ -106,6 +106,8 @@ class KeyboardUITestCase: XCTestCase {
             "か": ("か", 0, 0), "き": ("か", -40, 0), "さ": ("さ", 0, 0), "し": ("さ", -40, 0),
             "た": ("た", 0, 0), "は": ("は", 0, 0), "ん": ("わ", 0, -40),
         ]
+        // 1 文字ずつ、入ったのを確かめてから次を打つ（どの文字で失敗したかがわかるように）
+        var typed = marked
         for character in text {
             guard let (key, dx, dy) = keys[character] else { return XCTFail("\(character) の打ち方がない") }
             if dx == 0, dy == 0 {
@@ -113,6 +115,8 @@ class KeyboardUITestCase: XCTestCase {
             } else {
                 flick("flick-\(key)", dx: dx, dy: dy)
             }
+            typed.append(character)
+            waitForMarked(typed)
         }
     }
 

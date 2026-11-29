@@ -317,3 +317,35 @@ final class SuspiciousConversionTests: KeyboardStateTestCase {
         }
     }
 }
+
+/// UI テスト（KeyboardKanaUITests）と同じ手順を、ロジックだけで確かめる
+final class PanelRangeSequenceTests: KeyboardStateTestCase {
+    func testShrinkTwiceThenConfirmKeepsPanelForRest() {
+        type("かんじ")
+        state.space()
+        state.moveCursor(-1)
+        state.moveCursor(-1)
+        XCTAssertEqual(state.targetText, "か")
+        XCTAssertTrue(proxy.marked.hasSuffix("んじ"), proxy.marked)
+        state.enter()
+        XCTAssertTrue(state.isComposing, "残りの変換に続かない（確定: \(proxy.committed)）")
+        XCTAssertTrue(state.isCandidatePanelOpen)
+        XCTAssertFalse(state.candidates.isEmpty)
+        let prefix = proxy.committed
+        state.enter()
+        XCTAssertFalse(state.isComposing)
+        XCTAssertTrue(proxy.committed.hasPrefix(prefix))
+        XCTAssertGreaterThan(proxy.committed.count, prefix.count)
+    }
+
+    func testShrinkOnceThenConfirm() {
+        type("かんじ")
+        state.space()
+        state.moveCursor(-1)
+        XCTAssertEqual(state.targetText, "かん")
+        let selected = state.candidates[0]
+        state.enter()
+        // 「感じ」のように範囲の外まで含む候補が先頭のときは、残りの「じ」が重複する（SuspiciousConversionTests）
+        XCTAssertTrue(state.isComposing, "残りの変換に続かない（確定: \(proxy.committed)、選んだ候補: \(selected.text)）")
+    }
+}

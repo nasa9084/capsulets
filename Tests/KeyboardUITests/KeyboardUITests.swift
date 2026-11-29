@@ -123,14 +123,22 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         typeKanji()
         app.buttons["変換"].tap()
         waitForExistence("range-shrink")
+        // 「か」まで縮める。未確定の文字は「か」の候補と、ひらがなのままの「んじ」になる
         element("range-shrink").tap()
-        XCTAssertTrue(wait(for: element("marked"), "label ENDSWITH %@", "じ"), "範囲の外の「じ」が残らない: \(marked)")
+        element("range-shrink").tap()
+        XCTAssertTrue(
+            wait(for: element("marked"), "label ENDSWITH %@ AND label != %@", "んじ", "M:かんじ"),
+            "範囲が「か」に縮まらない（実際: \(marked)）"
+        )
         app.buttons["確定"].tap()
         XCTAssertTrue(wait(for: element("committed"), "label != %@", "C:|"), "範囲の部分が確定されない")
         let prefix = String(committed.dropLast())
         // 残りがあるので、一覧は開いたまま
-        waitForExistence("panel-candidate-0")
-        XCTAssertFalse(marked.isEmpty, "残りが消えた")
+        XCTAssertTrue(
+            element("panel-candidate-0").waitForExistence(timeout: 15),
+            "残りの変換に続かない（確定: \(committed)、未確定: \(marked)）"
+        )
+        XCTAssertFalse(marked.isEmpty, "残りが消えた（確定: \(committed)）")
         app.buttons["確定"].tap()
         waitForMarked("")
         XCTAssertTrue(committed.hasPrefix(prefix), "前に確定した部分が消えた: \(committed)")

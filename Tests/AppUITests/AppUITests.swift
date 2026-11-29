@@ -30,12 +30,16 @@ class AppUITestCase: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// Picker の行（ボタン）に出ている今の値。値は label に入ることも value に入ることもある
-    func pickerShows(_ title: String, _ text: String) -> Bool {
+    /// Picker の行に出ている今の値。値は label に入ることも value に入ることもある
+    func pickerShows(_ title: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        guard row.waitForExistence(timeout: 15) else { return false }
-        return row.label.contains(text) || (row.value as? String)?.contains(text) == true
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "\(title) の行が出ない", file: file, line: line)
+        let shown = row.label.contains(text) || (row.value as? String)?.contains(text) == true
             || app.staticTexts[text].exists
+        XCTAssertTrue(
+            shown, "\(title) に \(text) が出ていない（label: \(row.label)、value: \(String(describing: row.value))）",
+            file: file, line: line
+        )
     }
 
     func assertExists(_ element: XCUIElement, _ message: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
@@ -182,6 +186,7 @@ final class KeyboardSettingsUITests: AppUITestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "行削除フリックの感度")).firstMatch.tap()
         assertExists(app.buttons["敏感"], "感度の選択肢が出ない")
         app.buttons["敏感"].tap()
+        pickerShows("行削除フリックの感度", "敏感")
 
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "キーボードの色")).firstMatch.tap()
         assertExists(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "緑")).firstMatch, "色の選択肢が出ない")
@@ -191,8 +196,9 @@ final class KeyboardSettingsUITests: AppUITestCase {
         relaunch("keyboard")
         assertExists(app.buttons["左"], "設定の画面が出ない")
         XCTAssertTrue(app.buttons["左"].isSelected, "広い画面での位置が保存されていない")
-        XCTAssertTrue(pickerShows("行削除フリックの感度", "敏感"), "感度が保存されていない")
-        XCTAssertTrue(pickerShows("キーボードの色", "緑"), "色が保存されていない")
+        // 起動し直しても残っている
+        pickerShows("行削除フリックの感度", "敏感")
+        pickerShows("キーボードの色", "緑")
     }
 
     func testSnippetCrud() {
