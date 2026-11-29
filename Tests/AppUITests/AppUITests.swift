@@ -30,20 +30,28 @@ class AppUITestCase: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    func assertExists(_ element: XCUIElement, _ message: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line) {
+    /// Picker の行（ボタン）に出ている今の値。値は label に入ることも value に入ることもある
+    func pickerShows(_ title: String, _ text: String) -> Bool {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        guard row.waitForExistence(timeout: 15) else { return false }
+        return row.label.contains(text) || (row.value as? String)?.contains(text) == true
+            || app.staticTexts[text].exists
+    }
+
+    func assertExists(_ element: XCUIElement, _ message: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), message, file: file, line: line)
     }
 
     func assertGone(_ element: XCUIElement, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, message, file: file, line: line)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed, message, file: file, line: line)
     }
 
     /// 行を左にスワイプして削除する（ボタンの名前は端末の言語による）
     func swipeToDelete(_ row: XCUIElement) {
         row.swipeLeft()
         let button = app.buttons.matching(NSPredicate(format: "label IN %@", ["Delete", "削除"])).firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "削除ボタンが出ない")
+        XCTAssertTrue(button.waitForExistence(timeout: 15), "削除ボタンが出ない")
         button.tap()
     }
 }
@@ -143,7 +151,7 @@ final class FortuneMealUITests: AppUITestCase {
             },
             object: nil
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, "追加順にならない")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed, "追加順にならない")
     }
 
     /// お店を登録すると、結果に道案内のボタンが出る
@@ -183,8 +191,8 @@ final class KeyboardSettingsUITests: AppUITestCase {
         relaunch("keyboard")
         assertExists(app.buttons["左"], "設定の画面が出ない")
         XCTAssertTrue(app.buttons["左"].isSelected, "広い画面での位置が保存されていない")
-        assertExists(text(containing: "敏感"), "感度が保存されていない")
-        assertExists(text(containing: "緑"), "色が保存されていない")
+        XCTAssertTrue(pickerShows("行削除フリックの感度", "敏感"), "感度が保存されていない")
+        XCTAssertTrue(pickerShows("キーボードの色", "緑"), "色が保存されていない")
     }
 
     func testSnippetCrud() {

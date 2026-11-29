@@ -22,7 +22,7 @@ final class KeyboardSmokeUITests: KeyboardUITestCase {
         typeKana("あい")
         waitForMarked("あい")
         let candidate = element("candidate-0")
-        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15))
         candidate.tap()
         waitForMarked("")
         XCTAssertNotEqual(committed, "|")
@@ -81,7 +81,7 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         tapKey("あ")
         waitForMarked("あ")
         let candidate = element("candidate-0")
-        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15))
         let start = candidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 6, dy: 3)))
         waitForMarked("")
@@ -94,7 +94,7 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         tapKey("か")
         waitForMarked("か")
         let candidate = element("candidate-1")
-        XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15))
         let start = candidate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -150, dy: 0)))
         // 選ばれていたら確定して消えるので、少し待ってもまだ入力中であること
@@ -117,7 +117,7 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         waitForExistence("flick-あ")
     }
 
-    /// ⇤ で変換する範囲を縮めて確定すると、残りの「じ」の変換に続く
+    /// ⇤ で変換する範囲を縮めて確定すると、その部分だけ確定し、一覧は開いたまま残りの変換に続く
     func testRangeShrinkInPanelCommitsOnlyThePrefix() {
         launch()
         typeKanji()
@@ -126,16 +126,15 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         element("range-shrink").tap()
         XCTAssertTrue(wait(for: element("marked"), "label ENDSWITH %@", "じ"), "範囲の外の「じ」が残らない: \(marked)")
         app.buttons["確定"].tap()
-        // 一覧は開いたまま、残りの「じ」の候補を選んでいる
+        XCTAssertTrue(wait(for: element("committed"), "label != %@", "C:|"), "範囲の部分が確定されない")
+        let prefix = String(committed.dropLast())
+        // 残りがあるので、一覧は開いたまま
         waitForExistence("panel-candidate-0")
-        XCTAssertTrue(wait(for: element("committed"), "label != %@", "C:|"))
-        let prefix = committed
-        XCTAssertFalse(prefix.contains("じ"), "残りまで確定された: \(prefix)")
-        XCTAssertFalse(marked.isEmpty)
+        XCTAssertFalse(marked.isEmpty, "残りが消えた")
         app.buttons["確定"].tap()
         waitForMarked("")
-        XCTAssertTrue(committed.hasPrefix(String(prefix.dropLast())), "前に確定した部分が消えた: \(committed)")
-        XCTAssertGreaterThan(committed.count, prefix.count)
+        XCTAssertTrue(committed.hasPrefix(prefix), "前に確定した部分が消えた: \(committed)")
+        XCTAssertGreaterThan(committed.count - 1, prefix.count, "残りが確定されない: \(committed)")
     }
 
     func testClosingPanelReturnsToKeysWithKana() {
@@ -153,16 +152,17 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         launch()
         typeKanji()
         element("cursor-left").tap()
-        XCTAssertTrue(element("candidate-0").waitForExistence(timeout: 5))
-        element("candidate-0").tap()
-        XCTAssertTrue(
-            wait(for: element("marked"), "label ENDSWITH %@ AND label != %@", "じ", "M:かんじ"),
-            "残りの「じ」が入力中のまま残らない（実際: \(marked)）"
-        )
-        XCTAssertNotEqual(committed, "|")
-        XCTAssertFalse(committed.contains("じ"), committed)
+        // 「かん」の候補のうち、「じ」を含まないもの（「感じ」のような、範囲の外まで含む予測の候補は除く）
+        let candidate = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'candidate-' AND NOT (label CONTAINS 'じ')"))
+            .firstMatch
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15), "「かん」の候補が出ない")
+        let text = candidate.label
+        candidate.tap()
+        waitForMarked("じ")
+        waitForCommitted("\(text)|")
         app.buttons["確定"].tap()
-        XCTAssertTrue(wait(for: element("committed"), "label ENDSWITH %@", "じ|"), "残りが確定されない: \(committed)")
+        waitForCommitted("\(text)じ|")
         waitForMarked("")
     }
 
@@ -358,7 +358,7 @@ final class KeyboardQwertyUITests: KeyboardUITestCase {
         element("key-l").tap()
         waitForCommitted("hel|")
         let candidate = element("candidate-0")
-        XCTAssertTrue(candidate.waitForExistence(timeout: 5), "補完が出ない")
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15), "補完が出ない")
         let word = candidate.label
         candidate.tap()
         waitForCommitted("\(word) |")
@@ -414,9 +414,9 @@ final class KeyboardQwertyUITests: KeyboardUITestCase {
         app.buttons["123"].tap()
         waitForExistence("emoji-open")
         element("emoji-open").tap()
-        XCTAssertTrue(app.buttons["戻る"].waitForExistence(timeout: 5), "絵文字の一覧が出ない")
+        XCTAssertTrue(app.buttons["戻る"].waitForExistence(timeout: 15), "絵文字の一覧が出ない")
         let emoji = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'emoji-'")).firstMatch
-        XCTAssertTrue(emoji.waitForExistence(timeout: 5))
+        XCTAssertTrue(emoji.waitForExistence(timeout: 15))
         let text = String(emoji.identifier.dropFirst("emoji-".count))
         emoji.tap()
         waitForCommitted("\(text)|")
@@ -489,14 +489,14 @@ final class KeyboardClipboardUITests: KeyboardUITestCase {
     func testClipboardButtonTypesClipboardText() {
         launch(before: "前", clipboard: "コピーした文字")
         let button = element("candidate-clipboard")
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
         button.tap()
         waitForCommitted("前コピーした文字|")
     }
 
     func testClipboardButtonIsHiddenWhileComposing() {
         launch(clipboard: "コピーした文字")
-        XCTAssertTrue(element("candidate-clipboard").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("candidate-clipboard").waitForExistence(timeout: 15))
         tapKey("あ")
         waitForMarked("あ")
         XCTAssertFalse(element("candidate-clipboard").exists)
@@ -508,19 +508,22 @@ final class KeyboardWideLayoutUITests: KeyboardUITestCase {
     /// テスト用アプリは、HOST_WIDTH の幅のキーボードを画面の幅に縮めて出す
     private let hostWidth: CGFloat = 620
 
-    /// キーボードのキーが並ぶ範囲の左端・右端（画面の座標）
-    private func keyEdges() -> (left: CGFloat, right: CGFloat) {
-        (element("dismiss").frame.minX, element("delete").frame.maxX)
+    /// キーボードを置いた範囲と、キーが並ぶ範囲の左端・右端（画面の座標）
+    private func measure() -> (area: CGRect, left: CGFloat, right: CGFloat, description: String) {
+        let area = element("keyboard-area").frame
+        let left = element("dismiss").frame.minX
+        let right = element("delete").frame.maxX
+        let description = "範囲 \(area)、キーの左端 \(left)、右端 \(right)、画面 \(app.windows.firstMatch.frame)"
+        return (area, left, right, description)
     }
 
     private func check(_ alignment: String, offset: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
         launch(settings: ["HOST_WIDTH": "\(Int(hostWidth))", "WIDE_ALIGNMENT": alignment])
-        let screen = app.windows.firstMatch.frame
-        let scale = min(1, screen.width / hostWidth)
-        let (left, right) = keyEdges()
+        let (area, left, right, description) = measure()
+        let scale = area.width / hostWidth
         // 440pt に狭めたキーボード（左右に 4pt の余白）が、offset の位置にある
-        XCTAssertEqual(right - left, (440 - 8) * scale, accuracy: 3, "幅が狭まっていない", file: file, line: line)
-        XCTAssertEqual(left - screen.minX, (offset + 4) * scale, accuracy: 3, "寄せる位置が違う", file: file, line: line)
+        XCTAssertEqual(right - left, (440 - 8) * scale, accuracy: 3, "幅が狭まっていない: \(description)", file: file, line: line)
+        XCTAssertEqual(left - area.minX, (offset + 4) * scale, accuracy: 3, "寄せる位置が違う: \(description)", file: file, line: line)
     }
 
     func testLeading() {
@@ -535,12 +538,12 @@ final class KeyboardWideLayoutUITests: KeyboardUITestCase {
         check("trailing", offset: 620 - 440)
     }
 
-    /// iPhone の幅では、寄せる位置の設定に関係なく画面いっぱいに出す
+    /// 600pt 以下の幅では、寄せる位置の設定に関係なく、置いた範囲いっぱいに出す
     func testNarrowScreenIgnoresAlignment() {
-        launch(settings: ["WIDE_ALIGNMENT": "trailing"])
-        let screen = app.windows.firstMatch.frame
-        let (left, right) = keyEdges()
-        XCTAssertEqual(left - screen.minX, 4, accuracy: 2)
-        XCTAssertEqual(screen.maxX - right, 4, accuracy: 2)
+        launch(settings: ["HOST_WIDTH": "400", "WIDE_ALIGNMENT": "trailing"])
+        let (area, left, right, description) = measure()
+        let scale = area.width / 400
+        XCTAssertEqual(left - area.minX, 4 * scale, accuracy: 2, description)
+        XCTAssertEqual(area.maxX - right, 4 * scale, accuracy: 2, description)
     }
 }

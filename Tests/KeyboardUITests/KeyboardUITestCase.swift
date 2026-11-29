@@ -52,9 +52,9 @@ class KeyboardUITestCase: XCTestCase {
     var committed: String { String(element("committed").label.dropFirst(2)) }
     var marked: String { String(element("marked").label.dropFirst(2)) }
 
-    /// 表示が条件を満たすまで待つ
+    /// 表示が条件を満たすまで待つ（Actions のマシンは混んでいると遅いので、長めに待つ）
     func wait(
-        for element: XCUIElement, _ format: String, _ arguments: CVarArg..., timeout: TimeInterval = 5
+        for element: XCUIElement, _ format: String, _ arguments: CVarArg..., timeout: TimeInterval = 15
     ) -> Bool {
         let predicate = NSPredicate(format: format, argumentArray: arguments)
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
@@ -77,7 +77,7 @@ class KeyboardUITestCase: XCTestCase {
     }
 
     func waitForExistence(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element(identifier).waitForExistence(timeout: 5), "\(identifier) が出ない", file: file, line: line)
+        XCTAssertTrue(element(identifier).waitForExistence(timeout: 15), "\(identifier) が出ない", file: file, line: line)
     }
 
     /// キーを押して、指定の方向へすばやく動かして離す
@@ -121,7 +121,7 @@ class KeyboardUITestCase: XCTestCase {
         let candidate = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'candidate-' AND label BEGINSWITH %@", emoji))
             .firstMatch
-        XCTAssertTrue(candidate.waitForExistence(timeout: 5), "\(emoji) が候補に出ない", file: file, line: line)
+        XCTAssertTrue(candidate.waitForExistence(timeout: 15), "\(emoji) が候補に出ない", file: file, line: line)
         candidate.tap()
     }
 

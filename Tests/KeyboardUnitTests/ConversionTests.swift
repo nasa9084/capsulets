@@ -297,3 +297,23 @@ final class KanaModifierTests: KeyboardStateTestCase {
         XCTAssertEqual(proxy.marked, "ばは")
     }
 }
+
+/// 気になる動き（製品のバグかもしれないもの）を記録しておくテスト
+final class SuspiciousConversionTests: KeyboardStateTestCase {
+    /// 矢印で範囲を「かん」に縮めても、「感じ」のように範囲の外の読み（じ）まで含む予測の候補が出る。
+    /// それを選ぶと、残りの「じ」が入力中のまま残り、確定すると「感じじ」になる
+    func testPredictionBeyondNarrowedRangeDuplicatesRest() {
+        type("かんじ")
+        state.moveCursor(-1)
+        XCTAssertEqual(state.targetText, "かん")
+        guard let index = state.candidates.firstIndex(where: { $0.text == "感じ" }) else {
+            // 辞書によっては出ない。そのときは確かめることがない
+            return
+        }
+        state.tapBarItem(index)
+        state.commitAsIs()
+        XCTExpectFailure("範囲を縮めたあとに、範囲の外まで含む予測の候補（感じ）を選ぶと「じ」が重複する（製品の挙動。直すかは別に判断）") {
+            XCTAssertEqual(proxy.committed, "感じ")
+        }
+    }
+}

@@ -84,7 +84,14 @@ struct HostContent: View {
             }
             Spacer()
             keyboard
-                .background(Color(uiColor: .secondarySystemBackground))
+                // キーボードを置いた範囲。広い画面のテストで、キーの位置をこの範囲からの位置で測る
+                .background(
+                    Rectangle()
+                        .fill(Color(uiColor: .secondarySystemBackground))
+                        .accessibilityElement()
+                        .accessibilityLabel("キーボードの範囲")
+                        .accessibilityIdentifier("keyboard-area")
+                )
         }
         .onAppear {
             state.proxyOverride = proxy
