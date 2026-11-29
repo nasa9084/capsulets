@@ -4,9 +4,19 @@ import XCTest
 class KeyboardUITestCase: XCTestCase {
     var app: XCUIApplication!
 
+    /// 前のテストで起動したアプリと、そのときの環境変数。
+    /// 同じ環境変数なら起動し直さず、テスト用アプリの「リセット」で起動直後と同じ状態に戻す（1 回で 10 秒以上速い）
+    private static var running: (app: XCUIApplication, environment: [String: String])?
+
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+    }
+
+    override func tearDown() {
+        // 失敗したテストのあとは、状態がわからないので起動し直す
+        if testRun?.hasSucceeded == false {
+            Self.running = nil
+        }
     }
 
     /// 起動する。settings はテスト用アプリの TestSettings に渡す環境変数（LAYOUT, SNIPPETS など）
@@ -14,15 +24,24 @@ class KeyboardUITestCase: XCTestCase {
         before: String = "", after: String = "", clipboard: String? = nil,
         settings: [String: String] = [:], waitFor key: String = "flick-あ"
     ) {
-        app.launchEnvironment["TEXT_BEFORE"] = before
-        app.launchEnvironment["TEXT_AFTER"] = after
+        var environment = settings
+        environment["TEXT_BEFORE"] = before
+        environment["TEXT_AFTER"] = after
         if let clipboard {
-            app.launchEnvironment["CLIPBOARD"] = clipboard
+            environment["CLIPBOARD"] = clipboard
         }
-        for (name, value) in settings {
-            app.launchEnvironment[name] = value
+        if let running = Self.running, running.environment == environment, running.app.state == .runningForeground {
+            app = running.app
+            element("reset").tap()
+            let text = "C:\((before + "|" + after).replacingOccurrences(of: "\n", with: "⏎"))"
+            XCTAssertTrue(wait(for: element("committed"), "label == %@", text), "リセットで入力欄が戻らない")
+            XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:"), "リセットで入力中の文字が消えない")
+        } else {
+            app = XCUIApplication()
+            app.launchEnvironment = environment
+            app.launch()
+            Self.running = (app, environment)
         }
-        app.launch()
         XCTAssertTrue(element(key).waitForExistence(timeout: 20), "キーボードが出ない（\(key)）")
     }
 

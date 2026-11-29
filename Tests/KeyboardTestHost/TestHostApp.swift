@@ -38,7 +38,22 @@ enum TestSettings {
     }
 }
 
+/// UI テストの「リセット」で、起動し直したのと同じ状態に戻す（起動し直すより速い）。
+/// キーボードの状態と入力欄を作り直し、起動時の設定をもう一度入れる
 struct HostView: View {
+    @State private var session = 0
+
+    var body: some View {
+        HostContent {
+            TestSettings.apply(ProcessInfo.processInfo.environment)
+            session += 1
+        }
+        .id(session)
+    }
+}
+
+struct HostContent: View {
+    let reset: () -> Void
     @StateObject private var state = KeyboardState()
     @StateObject private var proxy = FakeTextProxy()
 
@@ -57,7 +72,7 @@ struct HostView: View {
             HStack {
                 Button("リセット") {
                     state.commitAsIs()
-                    proxy.reset()
+                    reset()
                 }
                 .accessibilityIdentifier("reset")
                 // LINE などで、未確定のまま送信してアプリが入力欄を空にしたときのまね
