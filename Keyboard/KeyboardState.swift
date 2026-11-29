@@ -677,12 +677,22 @@ final class KeyboardState: ObservableObject {
         choose(index)
     }
 
+    /// 学習に残したくない内容を入れる欄か
+    private var isSensitiveField: Bool {
+        guard let type = proxy?.textContentType ?? nil else { return false }
+        let sensitive: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .username]
+        return sensitive.contains(type)
+    }
+
     private func choose(_ index: Int) {
         guard candidates.indices.contains(index) else { return }
         let candidate = candidates[index]
         commitMarkedText(as: candidate.text)
         converter.setCompletedData(candidate)
-        converter.updateLearningData(candidate)
+        // パスワードやカード番号などの欄で選んだ変換は、学習に残さない（予測の候補として後で出てこないように）
+        if !isSensitiveField {
+            converter.updateLearningData(candidate)
+        }
         composing.prefixComplete(composingCount: candidate.composingCount)
         if composing.isEmpty {
             finishComposition()
