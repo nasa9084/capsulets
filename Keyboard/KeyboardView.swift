@@ -361,6 +361,58 @@ final class FlickModel: ObservableObject {
             preview = next
         }
     }
+
+    // MARK: - 途中で別のキーに移ったフリックの引き継ぎ
+
+    /// フリックの元になるキーの情報
+    struct Origin {
+        var start: CGPoint
+        var labels: [String]
+        var frame: CGRect
+        var action: (String) -> Void
+    }
+
+    private struct Last {
+        var owner: UUID
+        var origin: Origin
+        var location: CGPoint
+        var time: Date
+    }
+
+    /// 最後に動いたフリック（指を離すと消える）
+    private var last: Last?
+    /// フリック中のキー
+    private var active: Set<UUID> = []
+    /// 別のキーのフリックを引き継いでいるキーと、その元のキー
+    private var adopted: [UUID: Origin] = [:]
+
+    /// このタッチが、どのキーのフリックとして扱われるかを返す。
+    /// フリックの途中で iOS がタッチを隣のキーに付け替えてしまうことがある（「お」のつもりが「と」になる）。
+    /// 直前まで動いていた別のキーのフリックが終わっておらず、その指の位置から新しく始まったタッチなら、
+    /// 元のキーのフリックの続きとして扱う
+    func origin(owner: UUID, location: CGPoint, own: Origin) -> Origin {
+        var result = adopted[owner] ?? own
+        if adopted[owner] == nil, !active.contains(owner), let last, last.owner != owner,
+           Date().timeIntervalSince(last.time) < 0.3,
+           hypot(own.start.x - last.location.x, own.start.y - last.location.y) < 12 {
+            result = last.origin
+            adopted[owner] = result
+            active.remove(last.owner)
+            adopted[last.owner] = nil
+            KeyboardLog.add("フリックの途中でタッチが別のキーに移ったので、元のキーの続きとして扱う")
+        }
+        active.insert(owner)
+        last = Last(owner: owner, origin: result, location: location, time: Date())
+        return result
+    }
+
+    func finish(owner: UUID) {
+        active.remove(owner)
+        adopted[owner] = nil
+        if last?.owner == owner {
+            last = nil
+        }
+    }
 }
 
 /// フリックで 5 方向の文字を入れるキー
@@ -376,6 +428,8 @@ struct FlickKey: View {
 
     /// これ以上指を動かしたらフリックとみなす距離
     static let threshold: CGFloat = 16
+
+    @State private var id = UUID()
 
     var body: some View {
         GeometryReader { geometry in
@@ -396,26 +450,38 @@ struct FlickKey: View {
             }
             .foregroundStyle(Color.primary)
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(KeyboardView.coordinateSpace))
                     .onChanged { value in
-                        let direction = flickDirection(value.translation)
+                        let origin = origin(value, geometry)
+                        let direction = Self.kanaDirection(from: origin.start, to: value.location, labels: origin.labels)
                         flick.update(FlickPreview(
-                            frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
+                            frame: origin.frame,
                             direction: direction,
-                            text: labels[direction]
+                            text: origin.labels[direction]
                         ))
                     }
                     .onEnded { value in
-                        let text = labels[flickDirection(value.translation)]
+                        let origin = origin(value, geometry)
+                        let direction = Self.kanaDirection(from: origin.start, to: value.location, labels: origin.labels)
+                        flick.finish(owner: id)
                         flick.update(nil)
-                        action(text)
+                        origin.action(origin.labels[direction])
                     }
             )
         }
     }
 
-    private func flickDirection(_ translation: CGSize) -> Int {
-        let (dx, dy) = (translation.width, translation.height)
+    private func origin(_ value: DragGesture.Value, _ geometry: GeometryProxy) -> FlickModel.Origin {
+        flick.origin(owner: id, location: value.location, own: FlickModel.Origin(
+            start: value.startLocation,
+            labels: labels,
+            frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
+            action: action
+        ))
+    }
+
+    private static func kanaDirection(from start: CGPoint, to location: CGPoint, labels: [String]) -> Int {
+        let (dx, dy) = (location.x - start.x, location.y - start.y)
         guard max(abs(dx), abs(dy)) >= Self.threshold else { return 0 }
         let index: Int
         if abs(dx) > abs(dy) {
