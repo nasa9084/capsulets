@@ -26,15 +26,19 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
     var documentInputMode: UITextInputMode? { nil }
     var documentIdentifier = UUID()
 
+    /// 本物の入力欄と同じく、動かす量は UTF-16 の単位で数える（絵文字は 1 文字で 2 以上になる）
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        var remaining = abs(offset)
         if offset < 0 {
-            let count = min(-offset, before.count)
-            after = String(before.suffix(count)) + after
-            before.removeLast(count)
+            while let character = before.last, remaining >= character.utf16.count {
+                remaining -= character.utf16.count
+                after.insert(before.removeLast(), at: after.startIndex)
+            }
         } else {
-            let count = min(offset, after.count)
-            before += String(after.prefix(count))
-            after.removeFirst(count)
+            while let character = after.first, remaining >= character.utf16.count {
+                remaining -= character.utf16.count
+                before.append(after.removeFirst())
+            }
         }
     }
 

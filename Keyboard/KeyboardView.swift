@@ -624,6 +624,9 @@ struct DeleteKey: View {
                 Image(systemName: "delete.left").font(.system(size: 18))
             }
             .foregroundStyle(Color.primary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("削除")
+            .accessibilityIdentifier("delete")
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in

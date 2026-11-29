@@ -253,8 +253,12 @@ final class KeyboardState: ObservableObject {
     /// 中身を読むと iOS が確認を出すことがあるので、ここでは「文字があるか」だけを見る
     @Published private(set) var canInsertClipboard = false
 
+    /// テストのときに、フルアクセスがオンかどうかを決めるもの
+    var hasFullAccessOverride: Bool?
+
     func refreshClipboard() {
-        let available = controller?.hasFullAccess == true && UIPasteboard.general.hasStrings
+        let hasFullAccess = hasFullAccessOverride ?? (controller?.hasFullAccess == true)
+        let available = hasFullAccess && UIPasteboard.general.hasStrings
         if available != canInsertClipboard {
             canInsertClipboard = available
         }
