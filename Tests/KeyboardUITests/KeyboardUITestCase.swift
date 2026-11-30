@@ -49,8 +49,25 @@ class KeyboardUITestCase: XCTestCase {
             app.launchEnvironment = environment
             app.launch()
             Self.running = (app, environment)
+            XCTAssertTrue(element(key).waitForExistence(timeout: 20), "キーボードが出ない（\(key)）")
+            warmUp(key, before: before, after: after)
         }
         XCTAssertTrue(element(key).waitForExistence(timeout: 20), "キーボードが出ない（\(key)）")
+    }
+
+    /// 起動した直後は、最初のタップが届かないことがあった。キーが反応するまで（3 回まで）押してから、リセットで元に戻す
+    private func warmUp(_ key: String, before: String, after: String) {
+        let initial = "C:\((before + "|" + after).replacingOccurrences(of: "\n", with: "⏎"))"
+        for _ in 0..<3 {
+            element(key).tap()
+            if wait(for: element("marked"), "label != %@", "M:", timeout: 4)
+                || wait(for: element("committed"), "label != %@", initial, timeout: 1) {
+                break
+            }
+        }
+        element("reset").tap()
+        XCTAssertTrue(wait(for: element("committed"), "label == %@", initial), "リセットで入力欄が戻らない")
+        XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:"), "リセットで入力中の文字が消えない")
     }
 
     func element(_ identifier: String) -> XCUIElement {
