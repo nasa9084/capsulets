@@ -57,6 +57,21 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         let elapsed = Int(Date().timeIntervalSince(loadedAt) * 1000)
         KeyboardLog.add("表示（読み込みから \(elapsed)ms、高さ \(Int(view.bounds.height))pt）")
+        stopDelayingTouches()
+    }
+
+    /// iOS は画面の端のジェスチャー（戻るスワイプなど）を見分けるために、端の近くのタッチをしばらく届けない。
+    /// そのあいだに指を離すと「押した」が遅れて届き、左端の候補やキーの反応が悪くなるので、待たせないようにする
+    private func stopDelayingTouches() {
+        guard let recognizers = view.window?.gestureRecognizers else { return }
+        var changed = 0
+        for recognizer in recognizers where recognizer.delaysTouchesBegan {
+            recognizer.delaysTouchesBegan = false
+            changed += 1
+        }
+        if changed > 0 {
+            KeyboardLog.add("端のタッチを遅らせる設定を \(changed) 個オフにした")
+        }
     }
 
     override func didReceiveMemoryWarning() {
