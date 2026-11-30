@@ -417,7 +417,10 @@ final class KeyboardQwertyUITests: KeyboardUITestCase {
         app.buttons["123"].tap()
         waitForExistence("key-1")
         element("key-1").tap()
+        waitForCommitted("1|")
         app.buttons["#+="].tap()
+        // 記号のページに変わると、ページを切り替えるキーが「123」になる
+        XCTAssertTrue(app.buttons["123"].waitForExistence(timeout: 15), "記号のページに変わらない")
         waitForExistence("key-[")
         element("key-[").tap()
         waitForCommitted("1[|")
