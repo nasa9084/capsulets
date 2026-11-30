@@ -393,18 +393,34 @@ final class FlickModel: ObservableObject {
     /// 元のキーのフリックの続きとして扱う
     func origin(owner: UUID, location: CGPoint, own: Origin) -> Origin {
         var result = adopted[owner] ?? own
-        if adopted[owner] == nil, !active.contains(owner), let last, last.owner != owner,
-           Date().timeIntervalSince(last.time) < 0.3,
-           hypot(own.start.x - last.location.x, own.start.y - last.location.y) < 12 {
-            result = last.origin
-            adopted[owner] = result
-            active.remove(last.owner)
-            adopted[last.owner] = nil
-            KeyboardLog.add("フリックの途中でタッチが別のキーに移ったので、元のキーの続きとして扱う")
+        if adopted[owner] == nil, !active.contains(owner), let last, last.owner != owner {
+            let elapsed = Date().timeIntervalSince(last.time)
+            let gap = hypot(own.start.x - last.location.x, own.start.y - last.location.y)
+            let moved = hypot(last.location.x - last.origin.start.x, last.location.y - last.origin.start.y)
+            if elapsed < 0.3, Self.continues(gap: gap, moved: moved) {
+                result = last.origin
+                adopted[owner] = result
+                active.remove(last.owner)
+                adopted[last.owner] = nil
+                KeyboardLog.add("フリックの途中でタッチが別のキーに移ったので、元のキーの続きとして扱う（\(Int(gap))pt 先）")
+            } else if elapsed < 0.5, gap < 120 {
+                // 引き継がなかったが、終わっていないフリックの近くで別のキーが押された。原因を調べるために残す（文字は書かない）
+                KeyboardLog.add(
+                    "終わっていないフリックの近くで別のキーが押された（\(Int(gap))pt 先、\(Int(elapsed * 1000))ms 後、元の指は \(Int(moved))pt 動いていた）"
+                )
+            }
         }
         active.insert(owner)
         last = Last(owner: owner, origin: result, location: location, time: Date())
         return result
+    }
+
+    /// 新しく始まったタッチを、終わっていないフリックの続きとみなすか。
+    /// gap: 元の指が最後にいた位置から新しいタッチまでの距離、moved: 元の指が押した位置から動いた距離。
+    /// 速いフリックでは、最後に位置が届いてから付け替えまでの間にも指が進むので、
+    /// すでに動き出しているフリックは少し離れていても続きとみなす（別の指がここまで近くに来ることはまずない）
+    static func continues(gap: CGFloat, moved: CGFloat) -> Bool {
+        gap < 12 || (moved >= 8 && gap < 36)
     }
 
     func finish(owner: UUID) {

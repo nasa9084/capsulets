@@ -72,4 +72,25 @@ final class FlickAdoptionTests: XCTestCase {
         let result = model.origin(owner: keyTa, location: CGPoint(x: 50, y: 62), own: ta)
         XCTAssertEqual(result.labels[0], "た")
     }
+
+    /// 速いフリックでは、付け替えられたタッチが最後の位置から少し離れて始まる（「ん」のつもりが別のキーの文字になる）
+    func testFastFlickContinuingFartherAwayKeepsOriginalKey() {
+        let model = FlickModel()
+        let (keyWa, keyYa) = (UUID(), UUID())
+        let wa = origin(CGPoint(x: 100, y: 200), ["わ", "を", "ん", "ー", ""])
+        // 「わ」を押して、上に 20pt 動かしたところ
+        _ = model.origin(owner: keyWa, location: CGPoint(x: 100, y: 180), own: wa)
+        // そこから 30pt 先で、上のキーのタッチとして始まる
+        let ya = origin(CGPoint(x: 100, y: 150), ["や", "「", "ゆ", "」", "よ"])
+        let result = model.origin(owner: keyYa, location: CGPoint(x: 100, y: 150), own: ya)
+        XCTAssertEqual(result.labels[0], "わ")
+    }
+
+    func testContinuesRule() {
+        XCTAssertTrue(FlickModel.continues(gap: 5, moved: 0))
+        // 動いていない指（押しているだけ）の近くに別の指が来ても、続きにはしない
+        XCTAssertFalse(FlickModel.continues(gap: 30, moved: 2))
+        XCTAssertTrue(FlickModel.continues(gap: 30, moved: 20))
+        XCTAssertFalse(FlickModel.continues(gap: 40, moved: 20))
+    }
 }
