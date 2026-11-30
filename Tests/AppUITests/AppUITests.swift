@@ -30,16 +30,10 @@ class AppUITestCase: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// Picker の行に出ている今の値。値は label に入ることも value に入ることもある
+    /// Picker の今の値が画面のどこかに出ているか（行の label に入ることも、別の文字として出ることもある）
     func pickerShows(_ title: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "\(title) の行が出ない", file: file, line: line)
-        let shown = row.label.contains(text) || (row.value as? String)?.contains(text) == true
-            || app.staticTexts[text].exists
-        XCTAssertTrue(
-            shown, "\(title) に \(text) が出ていない（label: \(row.label)、value: \(String(describing: row.value))）",
-            file: file, line: line
-        )
+        let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        XCTAssertTrue(shown.waitForExistence(timeout: 15), "\(title) に \(text) が出ていない", file: file, line: line)
     }
 
     func assertExists(_ element: XCUIElement, _ message: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {

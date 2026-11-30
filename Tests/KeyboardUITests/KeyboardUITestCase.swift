@@ -14,7 +14,8 @@ class KeyboardUITestCase: XCTestCase {
 
     override func tearDown() {
         // 失敗したテストのあとは、状態がわからないので起動し直す
-        if testRun?.hasSucceeded == false {
+        if testRun?.hasSucceeded == false, let running = Self.running {
+            running.app.terminate()
             Self.running = nil
         }
     }
@@ -37,6 +38,12 @@ class KeyboardUITestCase: XCTestCase {
             XCTAssertTrue(wait(for: element("committed"), "label == %@", text), "リセットで入力欄が戻らない")
             XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:"), "リセットで入力中の文字が消えない")
         } else {
+            // 前のアプリを先に終わらせておく（新しく起動するときの終了待ちで、起動に失敗することがあった）
+            if let previous = Self.running?.app ?? app, previous.state != .notRunning {
+                previous.terminate()
+                _ = previous.wait(for: .notRunning, timeout: 30)
+            }
+            Self.running = nil
             app = XCUIApplication()
             app.launchEnvironment = environment
             app.launch()
