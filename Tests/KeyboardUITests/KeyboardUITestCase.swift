@@ -39,7 +39,8 @@ class KeyboardUITestCase: XCTestCase {
             XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:"), "リセットで入力中の文字が消えない")
         } else {
             // 前のアプリを先に終わらせておく（新しく起動するときの終了待ちで、起動に失敗することがあった）
-            if let previous = Self.running?.app ?? app, previous.state != .notRunning {
+            let previous: XCUIApplication = Self.running?.app ?? app ?? XCUIApplication()
+            if previous.state != .notRunning {
                 previous.terminate()
                 _ = previous.wait(for: .notRunning, timeout: 30)
             }
