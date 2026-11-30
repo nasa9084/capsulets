@@ -760,7 +760,11 @@ final class KeyboardState: ObservableObject {
                 : NSRange(location: 0, length: targetLength)
         )
         let requestStart = Date()
-        candidates = converter.requestCandidates(target, options: options).mainResults
+        // 範囲を縮めているときは、予測の候補を出さない。
+        // 予測は範囲より先の読みまで含むので（「かん」に「感じ」）、選ぶと残りの文字と重なる（「感じじ」）
+        var requestOptions = options
+        requestOptions.requireJapanesePrediction = isWhole
+        candidates = converter.requestCandidates(target, options: requestOptions).mainResults
         let elapsed = Date().timeIntervalSince(requestStart)
         if elapsed > 0.3 {
             KeyboardLog.add("変換に時間がかかった（\(Int(elapsed * 1000))ms、\(target.convertTarget.count)文字）")

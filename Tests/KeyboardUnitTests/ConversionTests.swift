@@ -306,15 +306,12 @@ final class SuspiciousConversionTests: KeyboardStateTestCase {
         type("かんじ")
         state.moveCursor(-1)
         XCTAssertEqual(state.targetText, "かん")
-        guard let index = state.candidates.firstIndex(where: { $0.text == "感じ" }) else {
-            // 辞書によっては出ない。そのときは確かめることがない
-            return
-        }
-        state.tapBarItem(index)
-        state.commitAsIs()
-        XCTExpectFailure("範囲を縮めたあとに、範囲の外まで含む予測の候補（感じ）を選ぶと「じ」が重複する（製品の挙動。直すかは別に判断）") {
-            XCTAssertEqual(proxy.committed, "感じ")
-        }
+        // 範囲を縮めている間は、範囲より先まで含む予測の候補を出さない
+        XCTAssertFalse(state.candidates.contains { $0.text == "感じ" })
+        XCTAssertFalse(state.candidates.isEmpty)
+        // 範囲を全体に戻すと、また出てよい（出るかどうかは辞書による）
+        state.moveCursor(1)
+        XCTAssertEqual(state.targetText, "かんじ")
     }
 }
 

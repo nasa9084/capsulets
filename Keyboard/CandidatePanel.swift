@@ -79,18 +79,22 @@ struct CandidatePanel: View {
         .background(Color(uiColor: .systemBackground))
     }
 
+    /// 範囲を縮める・伸ばすキーの幅
+    static let rangeKeyWidth: CGFloat = 56
+
     private var bottomBar: some View {
         HStack(spacing: 1) {
+            // ⇤ ⇥ は幅を決めておく（決めないと、横に広がる「次候補」「確定」に押されて細くなり、押しにくい）
             FunctionKey(label: .symbol("arrow.left.to.line")) { state.moveCursor(-1) }
+                .frame(width: Self.rangeKeyWidth)
                 .accessibilityIdentifier("range-shrink")
             FunctionKey(label: .symbol("arrow.right.to.line")) { state.moveCursor(1) }
+                .frame(width: Self.rangeKeyWidth)
                 .accessibilityIdentifier("range-extend")
             FunctionKey(label: .text("次候補")) { state.nextCandidate() }
                 .frame(maxWidth: .infinity)
-                .layoutPriority(1)
             FunctionKey(label: .text("確定"), isProminent: true) { state.enter() }
                 .frame(maxWidth: .infinity)
-                .layoutPriority(1)
         }
     }
 }

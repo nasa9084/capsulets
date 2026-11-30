@@ -123,14 +123,9 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         typeKanji()
         app.buttons["変換"].tap()
         waitForExistence("range-shrink")
-        // ⇤ ⇥ は、横に広がる「次候補」「確定」（layoutPriority(1)）に押されて幅が 0 になっているかもしれない
-        let width = element("range-shrink").frame.width
-        if width < 20 {
-            XCTExpectFailure("候補の一覧の ⇤ ⇥ キーの幅が \(width)pt しかなく、押せない（製品の不具合の疑い。CandidatePanel の bottomBar）") {
-                XCTAssertGreaterThanOrEqual(width, 20, "⇤ の幅: \(element("range-shrink").frame)、⇥ の幅: \(element("range-extend").frame)")
-            }
-            return
-        }
+        // ⇤ ⇥ が、横に広がる「次候補」「確定」に押されて細くなっていないこと
+        XCTAssertGreaterThanOrEqual(element("range-shrink").frame.width, 44, "⇤ が細い: \(element("range-shrink").frame)")
+        XCTAssertGreaterThanOrEqual(element("range-extend").frame.width, 44, "⇥ が細い: \(element("range-extend").frame)")
         // 「か」まで縮める。未確定の文字は「か」の候補と、ひらがなのままの「んじ」になる
         element("range-shrink").tap()
         element("range-shrink").tap()
