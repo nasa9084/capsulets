@@ -126,11 +126,14 @@ final class KeyboardKanaUITests: KeyboardUITestCase {
         // ⇤ ⇥ が、横に広がる「次候補」「確定」に押されて細くなっていないこと
         XCTAssertGreaterThanOrEqual(element("range-shrink").frame.width, 44, "⇤ が細い: \(element("range-shrink").frame)")
         XCTAssertGreaterThanOrEqual(element("range-extend").frame.width, 44, "⇥ が細い: \(element("range-extend").frame)")
-        // 「か」まで縮める。未確定の文字は「か」の候補と、ひらがなのままの「んじ」になる
+        // 「か」まで縮める。未確定の文字は「か」の候補と、ひらがなのままの「んじ」になる。
+        // 縮める前は「かんじ」全体の先頭の候補（漢字）が出ているので、「んじ」で終わっていれば縮んでいる。
+        // 「か」の先頭の候補はひらがなの「か」のこともある（範囲を縮めている間は予測の候補を出さないため）
+        XCTAssertFalse(marked.hasSuffix("んじ"), "縮める前から「んじ」で終わっている: \(marked)")
         element("range-shrink").tap()
         element("range-shrink").tap()
         XCTAssertTrue(
-            wait(for: element("marked"), "label ENDSWITH %@ AND label != %@", "んじ", "M:かんじ"),
+            wait(for: element("marked"), "label ENDSWITH %@", "んじ"),
             "範囲が「か」に縮まらない（実際: \(marked)）"
         )
         app.buttons["確定"].tap()
