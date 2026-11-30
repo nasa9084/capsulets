@@ -84,7 +84,9 @@ struct KeyboardView: View {
     private func leftColumn(keyboardWidth: CGFloat, unit: CGFloat) -> some View {
         VStack(spacing: Self.spacing) {
             FunctionKey(label: .symbol("keyboard.chevron.compact.down")) { state.dismissKeyboard() }
+                .accessibilityIdentifier("dismiss")
             FunctionKey(label: .symbol("arrow.left")) { state.moveCursor(-1) }
+                .accessibilityIdentifier("cursor-left")
             // 押すと切り替わる先のタブ名を出す
             FunctionKey(label: .text(state.nextTab.title)) { state.switchTab() }
             GlobeKey(
@@ -127,6 +129,7 @@ struct KeyboardView: View {
                         Image(systemName: shiftSymbol).font(.system(size: 20))
                     }
                     .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
+                    .accessibilityIdentifier("shift")
                     FlickKey(labels: KanaTable.quotes, title: "'\"()", flick: state.flick) { state.inputDirect($0) }
                     FlickKey(labels: KanaTable.englishPunctuation, title: ".,?!", flick: state.flick) {
                         state.inputDirect($0)
@@ -181,6 +184,7 @@ struct KeyboardView: View {
                 onDeleteToLineEnd: { state.deleteToLineEnd() }
             )
             FunctionKey(label: .symbol("arrow.right")) { state.moveCursor(1) }
+                .accessibilityIdentifier("cursor-right")
             FunctionKey(label: .text(state.isComposing ? "変換" : "空白")) { state.space() }
             FunctionKey(label: .text(state.isComposing ? "確定" : "改行"), isProminent: state.isComposing) {
                 state.enter()
