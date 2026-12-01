@@ -232,15 +232,13 @@ struct CandidateBar: View {
         var maxMoved: CGFloat = 0
         /// 指を置いた候補（クリップボードのボタンは clipboardIndex、候補のない所は nil）
         var index: Int?
-        /// 指を置いた候補の文字と、そのときの候補の一覧（離すまでに一覧が入れ替わっても、同じ候補を選ぶため）
-        var item: String?
+        /// 指を置いたときの候補の一覧（離すまでに一覧が入れ替わっても、同じ候補を選ぶため）
         var items: [String] = []
 
         func reset() {
             startTime = nil
             maxMoved = 0
             index = nil
-            item = nil
             items = []
         }
     }
@@ -341,9 +339,6 @@ struct CandidateBar: View {
         trace.maxMoved = 0
         trace.items = currentItems
         trace.index = index(at: value.startLocation)
-        if let index = trace.index, trace.items.indices.contains(index) {
-            trace.item = trace.items[index]
-        }
     }
 
     private func finish(_ value: DragGesture.Value) {
@@ -367,7 +362,8 @@ struct CandidateBar: View {
             }
         } else if trace.index == nil {
             outcome = "候補のない所なので、何もしない"
-        } else if let target = resolve(in: items) {
+        } else if let index = trace.index,
+                  let target = CandidateTouch.resolvePressedCandidate(oldItems: trace.items, oldIndex: index, newItems: items) {
             outcome = target == trace.index ? "選択" : "選択（一覧が変わったので、同じ候補の\(target)番目）"
             state.tapBarItem(target)
         } else {
@@ -386,18 +382,6 @@ struct CandidateBar: View {
             outcome: "途中で取り消された（iOS かスクロールがタッチを引き取った）"
         )
         trace.reset()
-    }
-
-    /// 指を置いた候補が、いまの一覧の何番目か。一覧が変わっていなければそのまま、変わっていたら同じ文字の候補を探す
-    private func resolve(in items: [String]) -> Int? {
-        guard let index = trace.index, let item = trace.item else { return nil }
-        if items == trace.items {
-            return index
-        }
-        if items.indices.contains(index), items[index] == item {
-            return index
-        }
-        return items.firstIndex(of: item)
     }
 
     /// 1 回のタッチを 1 行で書く。候補の文字は書かず、何番目かだけを書く
@@ -429,6 +413,24 @@ struct CandidateBar: View {
             guard let frame = frames.values[index] else { return false }
             return frame.minX...frame.maxX ~= location.x
         }
+    }
+}
+
+/// 候補の欄のタッチの判定（画面に依らない部分。ユニットテストできるよう View の外に置く）
+enum CandidateTouch {
+    /// 指を置いたときの一覧の oldIndex 番目の候補が、離したときの一覧の何番目か。
+    /// 一覧が変わっていなければそのまま。変わっていたら、同じ位置に同じ文字があればそこ、なければ同じ文字の最初の候補。
+    /// 見つからない（離す前に一覧から消えた）ときと、oldIndex が一覧の外のときは nil
+    static func resolvePressedCandidate(oldItems: [String], oldIndex: Int, newItems: [String]) -> Int? {
+        guard oldItems.indices.contains(oldIndex) else { return nil }
+        let item = oldItems[oldIndex]
+        if newItems == oldItems {
+            return oldIndex
+        }
+        if newItems.indices.contains(oldIndex), newItems[oldIndex] == item {
+            return oldIndex
+        }
+        return newItems.firstIndex(of: item)
     }
 }
 
