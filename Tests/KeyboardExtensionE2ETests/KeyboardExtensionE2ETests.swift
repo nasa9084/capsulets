@@ -65,7 +65,8 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         textView.tap()
         // ほかのキーボードが出ていたら、地球儀（次のキーボード）で切り替える
         for attempt in 0..<4 {
-            if element("flick-あ").waitForExistence(timeout: 10) {
+            // 起動し直した直後は、拡張機能の読み込みに時間がかかる
+            if element("flick-あ").waitForExistence(timeout: attempt == 0 ? 40 : 10) {
                 return true
             }
             logKeyboardElements("切り替え \(attempt)")
@@ -179,6 +180,30 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             XCTAssertTrue(committed, "[\(kind)] 候補「\(label)」の\(spot.name)をタップしても確定しない（セル \(frame)）")
         }
         print("E2E[\(kind)] 結果:\n" + results.map { "E2E   " + $0 }.joined(separator: "\n"))
+    }
+
+    /// 候補のセルを、左の余白（文字のない所）の上で、欄の上から下まで 3pt おきに押す。
+    /// 反応しない高さがあるかを調べる（欄の上のほうだけ反応しない、などの形を見るため）
+    func testVerticalScanOfCandidateRow() {
+        guard openOurKeyboard() else { return }
+        var results: [String] = []
+        var dead: [Int] = []
+        // セルの高さは欄いっぱいの 34pt。文字の枠の中心から ±17pt
+        for dy in stride(from: -16, through: 16, by: 3) {
+            clear()
+            guard type([("あ", -40, 0)], expect: "い") else { return XCTFail("読み「い」が打てない（欄: \(text)）") }
+            guard let cell = candidate(where: { $0.count == 1 && $0 != "い" && $0 != "イ" }) else {
+                return XCTFail("「い」の候補が見つからない")
+            }
+            let frame = cell.frame
+            let point = CGPoint(x: frame.minX - 8, y: frame.midY + CGFloat(dy))
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+            let committed = waitForText("value != %@", "い", timeout: 4)
+            results.append("文字の中心から \(dy)pt（y=\(Int(point.y))）: \(committed ? "確定" : "反応なし")")
+            if !committed { dead.append(dy) }
+        }
+        print("E2E[縦の走査] 結果:\n" + results.map { "E2E   " + $0 }.joined(separator: "\n"))
+        XCTAssertTrue(dead.isEmpty, "候補の欄の中で反応しない高さがある（文字の中心からの pt）: \(dead)")
     }
 
     /// 字画の少ない 1 文字の候補（「い」→「胃」「井」など、漢字 1 文字）

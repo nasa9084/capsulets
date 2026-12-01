@@ -123,11 +123,14 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
                 launch()
                 typeKana("かんし")
                 XCTAssertTrue(element("candidate-0").waitForExistence(timeout: 15))
-                let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
-                var target = cells.element(boundBy: 0)
+                var target = element("candidate-0")
                 if pick == -1 {
-                    for index in 0..<cells.count where Self.cellArea(cells.element(boundBy: index)).maxX <= window().maxX {
-                        target = cells.element(boundBy: index)
+                    // 1 つずつ問い合わせると遅いので、番号で直接たどり、画面からはみ出たところでやめる
+                    let right = window().maxX
+                    for index in 1..<10 {
+                        let cell = element("candidate-\(index)")
+                        guard cell.exists, Self.cellArea(cell).maxX <= right else { break }
+                        target = cell
                     }
                 }
                 let label = target.label
@@ -152,10 +155,10 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         // スクロールしただけでは選ばれない
         XCTAssertFalse(wait(for: element("marked"), "label == %@", "M:", timeout: 1.5), "スクロールで候補が選ばれた")
         let window = app.windows.firstMatch.frame
-        let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
         var target: XCUIElement?
-        for index in 1..<cells.count {
-            let cell = cells.element(boundBy: index)
+        for index in 1..<20 {
+            let cell = element("candidate-\(index)")
+            guard cell.exists else { break }
             if Self.cellArea(cell).minX > window.minX + 20, Self.cellArea(cell).maxX < window.maxX - 20 {
                 target = cell
                 break
