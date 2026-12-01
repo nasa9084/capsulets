@@ -42,8 +42,16 @@ final class KeyboardExtensionE2ETests: XCTestCase {
 
     /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るまで切り替える
     private func openOurKeyboard(file: StaticString = #filePath, line: UInt = #line) -> Bool {
-        let tab = app.tabBars.buttons["キーボード"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 30), "キーボードのタブがない", file: file, line: line)
+        // タブの要素の種類は iOS の版で変わるので、名前で探す
+        let tab = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND elementType != %d", "キーボード", XCUIElement.ElementType.navigationBar.rawValue))
+            .firstMatch
+        guard tab.waitForExistence(timeout: 30) else {
+            print("E2E[タブなし]\n" + app.debugDescription.split(separator: "\n").prefix(120).joined(separator: "\n"))
+            attachScreen("no-tab")
+            XCTFail("キーボードのタブがない", file: file, line: line)
+            return false
+        }
         tab.tap()
         XCTAssertTrue(textView.waitForExistence(timeout: 15), "試し打ちの欄がない", file: file, line: line)
         textView.tap()
