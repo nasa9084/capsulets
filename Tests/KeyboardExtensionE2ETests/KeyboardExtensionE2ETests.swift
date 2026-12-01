@@ -11,6 +11,8 @@ final class KeyboardExtensionE2ETests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
+        // 場所ごとに打ち直すので、既定（180 秒）より長く取る
+        executionTimeAllowance = 900
         app = XCUIApplication()
         app.launch()
     }
@@ -136,16 +138,18 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         let point: (CGRect) -> CGVector
     }
 
+    /// frame は accessibility が返す候補の枠（文字の大きさだけ）。製品のセルは、その左右に 12pt の余白があり、
+    /// 高さは欄いっぱい（34pt）。文字の枠の中（インクのない所を含む）と、余白の両方を押す
     private let spots: [Spot] = [
         Spot(name: "中央（文字の上）") { CGVector(dx: $0.width / 2, dy: $0.height / 2) },
-        Spot(name: "左上の角") { _ in CGVector(dx: 3, dy: 3) },
-        Spot(name: "右上の角") { CGVector(dx: $0.width - 3, dy: 3) },
-        Spot(name: "左下の角") { CGVector(dx: 3, dy: $0.height - 3) },
-        Spot(name: "右下の角") { CGVector(dx: $0.width - 3, dy: $0.height - 3) },
-        Spot(name: "左の余白") { CGVector(dx: 4, dy: $0.height / 2) },
-        Spot(name: "右の余白") { CGVector(dx: $0.width - 4, dy: $0.height / 2) },
-        Spot(name: "上の端") { CGVector(dx: $0.width / 2, dy: 2) },
-        Spot(name: "下の端") { CGVector(dx: $0.width / 2, dy: $0.height - 2) },
+        Spot(name: "文字の枠の左上の角") { _ in CGVector(dx: 3, dy: 3) },
+        Spot(name: "文字の枠の右上の角") { CGVector(dx: $0.width - 3, dy: 3) },
+        Spot(name: "文字の枠の左下の角") { CGVector(dx: 3, dy: $0.height - 3) },
+        Spot(name: "文字の枠の右下の角") { CGVector(dx: $0.width - 3, dy: $0.height - 3) },
+        Spot(name: "左の余白") { CGVector(dx: -8, dy: $0.height / 2) },
+        Spot(name: "右の余白") { CGVector(dx: $0.width + 8, dy: $0.height / 2) },
+        Spot(name: "上の端（欄の中）") { CGVector(dx: $0.width / 2, dy: $0.height / 2 - 14) },
+        Spot(name: "下の端（欄の中）") { CGVector(dx: $0.width / 2, dy: $0.height / 2 + 14) },
     ]
 
     /// 読みを打って候補を 1 つ選び、セルの中のいろいろな場所をタップして、それぞれ確定するかを確かめる
