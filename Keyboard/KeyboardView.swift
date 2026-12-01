@@ -201,19 +201,57 @@ struct CandidateBar: View {
     /// いま指が触れている候補（クリップボードのボタンは clipboardIndex）
     @State private var pressed: Int?
     @State private var frames = FrameBox()
+    /// 触れている間の記録（ログ用と、指を置いた候補を覚えておくため）
+    @State private var trace = TouchTrace()
+    /// 指が触れている間だけ true。iOS やスクロールに途中で取り消されたときも false に戻るので、取り消しを見分けられる
+    @GestureState private var isTouching = false
 
     private static let space = "candidateBar"
     private static let clipboardIndex = -1
     /// 指がこれより動いたら、タップではなく横スクロールとみなす
     private static let tapTolerance: CGFloat = 14
 
+    /// 欄の背景。キーボードの拡張機能では、ほとんど透明な所（色の濃さが 0.01 くらいより薄い所）に触れても、
+    /// タッチがキーボードに届かないことがある。以前の 0.001 では、候補の文字の線の上しか反応しなかったと考えられる。
+    /// 届くくらいの濃さにしつつ、iOS が描くパネルの色が透けて見えるよう、目では分からない薄さの灰色にする
+    static let touchableBackground = Color(white: 0.5).opacity(0.02)
+
     /// 候補それぞれの位置。描き直しを起こさないよう、参照で持つ
     private final class FrameBox {
         var values: [Int: CGRect] = [:]
     }
 
+    /// 1 回のタッチの記録。描き直しを起こさないよう、参照で持つ。
+    /// 候補の文字はここで覚えるだけで、ログには書かない（書くのは何番目かだけ）
+    private final class TouchTrace {
+        /// タッチが始まった時刻（iOS がタッチを受けた時刻）。nil ならタッチ中ではない
+        var startTime: Date?
+        /// タッチが始まってから、この画面に届くまでの時間
+        var delay: TimeInterval = 0
+        var start: CGPoint = .zero
+        var maxMoved: CGFloat = 0
+        /// 指を置いた候補（クリップボードのボタンは clipboardIndex、候補のない所は nil）
+        var index: Int?
+        /// 指を置いた候補の文字と、そのときの候補の一覧（離すまでに一覧が入れ替わっても、同じ候補を選ぶため）
+        var item: String?
+        var items: [String] = []
+
+        func reset() {
+            startTime = nil
+            maxMoved = 0
+            index = nil
+            item = nil
+            items = []
+        }
+    }
+
     private var showsClipboard: Bool {
         state.barItems.isEmpty && !state.isComposing && state.canInsertClipboard
+    }
+
+    /// いま欄に出している候補（クリップボードのボタンを出しているときは空）
+    private var currentItems: [String] {
+        showsClipboard ? [] : state.barItems
     }
 
     var body: some View {
@@ -240,36 +278,35 @@ struct CandidateBar: View {
                 }
                 .padding(.horizontal, 4)
             }
-            // 完全に透明だとタッチを取りこぼすことがあるので、見えないくらい薄く塗っておく
-            .background(Color.white.opacity(0.001))
+            .background(Self.touchableBackground)
             // スクロールの中にボタンを置くと、指が少し動いただけでスクロール扱いになって押せないことがある。
             // そこでボタンは使わず、欄全体でタッチを受けて「ほとんど動かずに離したらタップ」と自分で判定する
             .simultaneousGesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                    .updating($isTouching) { _, touching, _ in
+                        touching = true
+                    }
                     .onChanged { value in
-                        let target = moved(value) < Self.tapTolerance ? index(at: value.startLocation) : nil
+                        if trace.startTime == nil {
+                            begin(value)
+                        }
+                        trace.maxMoved = max(trace.maxMoved, moved(value))
+                        let target = trace.maxMoved < Self.tapTolerance ? trace.index : nil
                         if pressed != target {
                             pressed = target
                         }
                     }
-                    .onEnded { value in
-                        pressed = nil
-                        let distance = moved(value)
-                        guard distance < Self.tapTolerance else {
-                            KeyboardLog.add("候補の欄をなぞった（\(Int(distance))pt）")
-                            return
-                        }
-                        guard let target = index(at: value.startLocation) else {
-                            KeyboardLog.add("候補のない所をタップ")
-                            return
-                        }
-                        if target == Self.clipboardIndex {
-                            state.insertClipboard()
-                        } else {
-                            state.tapBarItem(target)
-                        }
-                    }
+                    .onEnded(finish)
             )
+            .onChange(of: isTouching) { _, touching in
+                guard !touching else { return }
+                // 指を離したときは onEnded が先に記録を閉じる。閉じられないまま終わったら、途中で取り消された
+                DispatchQueue.main.async {
+                    if trace.startTime != nil {
+                        cancel()
+                    }
+                }
+            }
             .onChange(of: state.barItems.first) { _, _ in
                 // 候補が変わったら先頭に戻す
                 reader.scrollTo(0, anchor: .leading)
@@ -293,6 +330,89 @@ struct CandidateBar: View {
             } action: { frame in
                 frames.values[index] = frame
             }
+    }
+
+    // MARK: - タッチ
+
+    private func begin(_ value: DragGesture.Value) {
+        trace.startTime = value.time
+        trace.delay = max(0, Date().timeIntervalSince(value.time))
+        trace.start = value.startLocation
+        trace.maxMoved = 0
+        trace.items = currentItems
+        trace.index = index(at: value.startLocation)
+        if let index = trace.index, trace.items.indices.contains(index) {
+            trace.item = trace.items[index]
+        }
+    }
+
+    private func finish(_ value: DragGesture.Value) {
+        if trace.startTime == nil {
+            begin(value)
+        }
+        pressed = nil
+        let distance = max(trace.maxMoved, moved(value))
+        let duration = value.time.timeIntervalSince(trace.startTime ?? value.time)
+        let items = currentItems
+        let listChanged = items != trace.items
+        let outcome: String
+        if distance >= Self.tapTolerance {
+            outcome = "なぞった（スクロール扱い）"
+        } else if trace.index == Self.clipboardIndex {
+            if showsClipboard {
+                outcome = "クリップボードを入力"
+                state.insertClipboard()
+            } else {
+                outcome = "離す前にクリップボードのボタンが消えたので、何もしない"
+            }
+        } else if trace.index == nil {
+            outcome = "候補のない所なので、何もしない"
+        } else if let target = resolve(in: items) {
+            outcome = target == trace.index ? "選択" : "選択（一覧が変わったので、同じ候補の\(target)番目）"
+            state.tapBarItem(target)
+        } else {
+            outcome = "離す前に候補が一覧から消えたので、何もしない"
+        }
+        log(distance: distance, duration: duration, listChanged: listChanged, outcome: outcome)
+        trace.reset()
+    }
+
+    /// iOS（画面の端などのジェスチャー）やスクロールが、指を離す前にタッチを引き取った
+    private func cancel() {
+        pressed = nil
+        let duration = Date().timeIntervalSince(trace.startTime ?? Date())
+        log(
+            distance: trace.maxMoved, duration: duration, listChanged: currentItems != trace.items,
+            outcome: "途中で取り消された（iOS かスクロールがタッチを引き取った）"
+        )
+        trace.reset()
+    }
+
+    /// 指を置いた候補が、いまの一覧の何番目か。一覧が変わっていなければそのまま、変わっていたら同じ文字の候補を探す
+    private func resolve(in items: [String]) -> Int? {
+        guard let index = trace.index, let item = trace.item else { return nil }
+        if items == trace.items {
+            return index
+        }
+        if items.indices.contains(index), items[index] == item {
+            return index
+        }
+        return items.firstIndex(of: item)
+    }
+
+    /// 1 回のタッチを 1 行で書く。候補の文字は書かず、何番目かだけを書く
+    private func log(distance: CGFloat, duration: TimeInterval, listChanged: Bool, outcome: String) {
+        let target: String
+        if let index = trace.index {
+            target = index == Self.clipboardIndex ? "クリップボード" : "候補\(index)/\(trace.items.count)"
+        } else {
+            target = "候補なし"
+        }
+        KeyboardLog.add(
+            "候補の欄のタッチ: \(target)（x\(Int(trace.start.x)), y\(Int(trace.start.y))）"
+                + " 移動\(Int(distance))pt \(Int(duration * 1000))ms 届くまで\(Int(trace.delay * 1000))ms"
+                + (listChanged ? " 途中で一覧が変わった" : "") + " → \(outcome)"
+        )
     }
 
     private func moved(_ value: DragGesture.Value) -> CGFloat {
