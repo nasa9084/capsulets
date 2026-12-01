@@ -164,6 +164,30 @@ final class FortuneMealUITests: AppUITestCase {
     }
 }
 
+/// 別のアプリへの引き継ぎ（データの書き出し・読み込み）の入口
+final class DataTransferUITests: AppUITestCase {
+    func testFortuneMealBackupMenuOffersExportAndImport() {
+        launch("fortuneMeal")
+        assertExists(element("meal-backup"), "「…」のメニューが出ない")
+        element("meal-backup").tap()
+        assertExists(app.buttons["データを書き出す"], "書き出しがない")
+        assertExists(app.buttons["データを読み込む"], "読み込みがない")
+    }
+
+    func testKeyboardScreenShowsDataTransferSection() {
+        launch("keyboard")
+        assertExists(app.buttons["定型文"], "キーボードの画面が出ない")
+        let header = app.staticTexts["データの引き継ぎ"]
+        // 画面の下のほうにあるので、出るまでスクロールする
+        for _ in 0..<6 where !(header.exists && header.isHittable) {
+            app.swipeUp()
+        }
+        assertExists(header, "「データの引き継ぎ」の欄が出ない")
+        assertExists(app.buttons["データを書き出す"], "書き出しがない")
+        assertExists(app.buttons["データを読み込む"], "読み込みがない")
+    }
+}
+
 /// キーボードの設定・定型文・ログの画面
 final class KeyboardSettingsUITests: AppUITestCase {
     func testSettingsAreSaved() {
