@@ -14,6 +14,12 @@ struct FortuneMealView: View {
     @Environment(\.openURL) private var openURL
     @State private var isRolling = false
     @State private var hapticTrigger = 0
+    // データの書き出し・読み込み（別のアプリへの引き継ぎ用）
+    @State private var backupDocument: JSONBackupDocument?
+    @State private var isExporting = false
+    @State private var isImporting = false
+    @State private var pendingImport: FortuneMealStore.Export?
+    @State private var backupMessage: String?
 
     private let defaultMeals = ["カレー", "ラーメン", "寿司", "パスタ", "牛丼", "定食", "ハンバーガー", "そば"]
     private let defaultPresets: [(name: String, meals: [String])] = [
@@ -92,6 +98,14 @@ struct FortuneMealView: View {
                         Image(systemName: "checklist")
                     }
                     .accessibilityIdentifier("meal-select")
+                    .padding(.trailing, 8)
+                    Menu {
+                        Button("データを書き出す", systemImage: "square.and.arrow.up", action: exportData)
+                        Button("データを読み込む", systemImage: "square.and.arrow.down") { isImporting = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityIdentifier("meal-backup")
                 }
             }
         }
@@ -135,6 +149,42 @@ struct FortuneMealView: View {
             }
         }
         .sensoryFeedback(.success, trigger: hapticTrigger) // 決まった瞬間に振動
+        .fileExporter(
+            isPresented: $isExporting,
+            document: backupDocument,
+            contentType: .json,
+            defaultFilename: BackupFile.filename("fortune-meal")
+        ) { result in
+            if case .failure(let error) = result {
+                backupMessage = "書き出せませんでした: \(error.localizedDescription)"
+            }
+            backupDocument = nil
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
+            do {
+                pendingImport = try FortuneMealBackup.decode(BackupFile.read(result.get(), maxSize: FortuneMealBackup.maxFileSize))
+            } catch {
+                backupMessage = "読み込めませんでした: \(error.localizedDescription)"
+            }
+        }
+        .alert(
+            "データを読み込みますか？",
+            isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+            presenting: pendingImport
+        ) { export in
+            Button("読み込む", role: .destructive) { applyImport(export) }
+            Button("キャンセル", role: .cancel) {}
+        } message: { export in
+            Text("\(FortuneMealBackup.summary(export))を読み込みます。今の候補とプリセットは置き換わります。")
+        }
+        .alert(
+            "ごはんくじのデータ",
+            isPresented: Binding(get: { backupMessage != nil }, set: { if !$0 { backupMessage = nil } })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(backupMessage ?? "")
+        }
     }
 
     // MARK: - 部品
@@ -300,6 +350,30 @@ struct FortuneMealView: View {
 
     private func save() {
         FortuneMealStore.saveMeals(meals)
+    }
+
+    /// 候補・プリセット・並び順を 1 つのファイルに書き出す（別のアプリへ引き継ぐときに使う）
+    private func exportData() {
+        do {
+            backupDocument = JSONBackupDocument(
+                data: try FortuneMealBackup.fileData(meals: meals, presets: presets, sortOrder: sortOrder.rawValue)
+            )
+            isExporting = true
+        } catch {
+            backupMessage = "書き出せませんでした: \(error.localizedDescription)"
+        }
+    }
+
+    private func applyImport(_ export: FortuneMealStore.Export) {
+        // 置き換えた内容は onChange で保存される
+        meals = export.meals
+        presets = export.presets
+        if let order = export.sortOrder.flatMap(SortOrder.init(rawValue:)) {
+            sortOrder = order
+        }
+        result = nil
+        resultMealID = nil
+        backupMessage = "読み込みました（\(FortuneMealBackup.summary(export))）。"
     }
 
     private func savePresets() {
