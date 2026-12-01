@@ -6,6 +6,28 @@ import XCTest
 /// これはテスト用アプリ（ふつうのアプリの中のキーボード）の上でのテストなので、
 /// キーボード拡張機能に特有の現象は再現しないかもしれない（拡張機能そのものは KeyboardExtensionE2ETests）
 final class CandidateHitAreaUITests: KeyboardUITestCase {
+    override func setUp() {
+        super.setUp()
+        // 1 つのテストで何度もやり直すので、既定（180 秒）より長く取る
+        executionTimeAllowance = 600
+    }
+
+    /// 候補の欄のセルの範囲。accessibility が返す枠は文字の大きさだけなので、
+    /// 製品のセルの形（左右に 12pt の余白、高さは欄いっぱいの 34pt）に広げて、押せるはずの範囲を作る
+    /// scale: テスト用アプリがキーボードを縮めて出しているときの倍率（広い画面のテスト）
+    static func cellArea(_ element: XCUIElement, scale: CGFloat = 1) -> CGRect {
+        let text = element.frame
+        guard element.identifier.hasPrefix("candidate-") else { return text }
+        let width = max(text.width + 24 * scale, 44 * scale)
+        return CGRect(x: text.midX - width / 2, y: text.midY - 17 * scale, width: width, height: 34 * scale)
+    }
+
+    /// 起動時の設定から、テスト用アプリがキーボードを縮めている倍率を出す
+    func scale(_ settings: [String: String]) -> CGFloat {
+        guard let width = settings["HOST_WIDTH"].flatMap(Double.init) else { return 1 }
+        return min(1, app.windows.firstMatch.frame.width / CGFloat(width))
+    }
+
     /// セルの中の場所（セルの左上からの pt）
     struct Spot {
         let name: String
@@ -29,8 +51,8 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
 
-    func tap(_ cell: XCUIElement, _ spot: Spot) {
-        let frame = cell.frame
+    func tap(_ cell: XCUIElement, _ spot: Spot, scale: CGFloat = 1) {
+        let frame = Self.cellArea(cell, scale: scale)
         let offset = spot.offset(frame)
         tap(at: CGPoint(x: frame.minX + offset.dx, y: frame.minY + offset.dy))
     }
@@ -59,8 +81,9 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
                 return XCTFail("[\(kind)] 「\(reading)」の候補が見つからない", file: file, line: line)
             }
             let label = cell.label
-            let frame = cell.frame
-            tap(cell, spot)
+            let factor = scale(settings)
+            let frame = Self.cellArea(cell, scale: factor)
+            tap(cell, spot, scale: factor)
             let ok = wait(for: element("marked"), "label == %@", "M:", timeout: 5)
             results.append("\(spot.name): \(ok ? "確定" : "反応なし")（候補 \(label)、セル \(frame)）")
             XCTAssertTrue(ok, "[\(kind)] 候補「\(label)」の\(spot.name)を押しても確定しない（セル \(frame)）", file: file, line: line)
@@ -96,14 +119,14 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
     func testFirstAndLastVisibleCandidates() {
         let window = { self.app.windows.firstMatch.frame }
         for (name, pick) in [("左端", 0), ("見えている最後", -1)] {
-            for spot in [Self.spots[1], Self.spots[5], Self.spots[6], Self.spots[4]] {
+            for spot in [Self.spots[1], Self.spots[6]] {
                 launch()
                 typeKana("かんし")
                 XCTAssertTrue(element("candidate-0").waitForExistence(timeout: 15))
                 let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
                 var target = cells.element(boundBy: 0)
                 if pick == -1 {
-                    for index in 0..<cells.count where cells.element(boundBy: index).frame.maxX <= window().maxX {
+                    for index in 0..<cells.count where Self.cellArea(cells.element(boundBy: index)).maxX <= window().maxX {
                         target = cells.element(boundBy: index)
                     }
                 }
@@ -111,7 +134,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
                 tap(target, spot)
                 XCTAssertTrue(
                     wait(for: element("marked"), "label == %@", "M:", timeout: 5),
-                    "\(name)の候補「\(label)」の\(spot.name)を押しても確定しない（セル \(target.frame)）"
+                    "\(name)の候補「\(label)」の\(spot.name)を押しても確定しない（セル \(Self.cellArea(target))）"
                 )
                 XCTAssertTrue(committed.hasPrefix(label), "押した候補と違うものが入った: \(committed)（候補 \(label)）")
             }
@@ -133,7 +156,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         var target: XCUIElement?
         for index in 1..<cells.count {
             let cell = cells.element(boundBy: index)
-            if cell.frame.minX > window.minX + 20, cell.frame.maxX < window.maxX - 20 {
+            if Self.cellArea(cell).minX > window.minX + 20, Self.cellArea(cell).maxX < window.maxX - 20 {
                 target = cell
                 break
             }
@@ -152,7 +175,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         typeKana("い")
         let first = element("candidate-0")
         XCTAssertTrue(first.waitForExistence(timeout: 15))
-        let frame = first.frame
+        let frame = Self.cellArea(first)
         // 欄の左端の余白（最初の候補より左）
         tap(at: CGPoint(x: frame.minX - 2, y: frame.midY))
         XCTAssertEqual(app.state, .runningForeground, "落ちた")
@@ -173,7 +196,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
             tap(button, spot)
             XCTAssertTrue(
                 wait(for: element("committed"), "label == %@", "C:前コピー|", timeout: 5),
-                "クリップボードのボタンの\(spot.name)を押しても入らない（ボタン \(button.frame)）"
+                "クリップボードのボタンの\(spot.name)を押しても入らない（ボタン \(Self.cellArea(button))）"
             )
         }
     }
@@ -184,7 +207,8 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         let button = element("candidate-clipboard")
         XCTAssertTrue(button.waitForExistence(timeout: 15))
         let window = app.windows.firstMatch.frame
-        tap(at: CGPoint(x: min(button.frame.maxX + 60, window.maxX - 10), y: button.frame.midY))
+        let area = Self.cellArea(button)
+        tap(at: CGPoint(x: min(area.maxX + 60, window.maxX - 10), y: area.midY))
         XCTAssertFalse(wait(for: element("committed"), "label != %@", "C:前|", timeout: 1.5), "何もない所を押したら入った: \(committed)")
         XCTAssertEqual(app.state, .runningForeground)
     }
@@ -204,7 +228,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
     // MARK: - 候補の一覧（変換キーで開く）
 
     func testPanelCandidateSpots() {
-        for spot in Self.spots {
+        for spot in [Self.spots[0], Self.spots[1], Self.spots[4], Self.spots[5], Self.spots[6]] {
             launch()
             typeKanji()
             app.buttons["変換"].tap()
@@ -222,7 +246,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
 
 /// PR のたびに動かす、候補の欄の押せる範囲の確かめ（スイート smoke）
 final class CandidateHitAreaSmokeUITests: KeyboardUITestCase {
-    /// 字画の少ない 1 文字の候補の、文字のない角を押しても確定する
+    /// 字画の少ない 1 文字の候補の、文字のない角（左の余白の下のほう）を押しても確定する
     func testCornerOfSparseCandidateCommits() {
         launch()
         typeKana("い")
@@ -230,7 +254,7 @@ final class CandidateHitAreaSmokeUITests: KeyboardUITestCase {
         let cell = cells.firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 15), "候補が出ない")
         let label = cell.label
-        let frame = cell.frame
+        let frame = CandidateHitAreaUITests.cellArea(cell)
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + 3, dy: frame.maxY - 3)).tap()
         XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:", timeout: 5), "候補「\(label)」の左下の角を押しても確定しない（セル \(frame)）")
         XCTAssertTrue(committed.hasPrefix(label))

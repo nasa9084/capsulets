@@ -37,7 +37,13 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         for line in lines.prefix(80) {
             print("E2E   \(line)")
         }
-        print("E2E[\(when)] app.keyboards.count=\(app.keyboards.count) flick-あ.exists=\(element("flick-あ").exists)")
+        print("E2E[\(when)] app.keyboards.count=\(app.keyboards.count) flick-あ.exists=\(element("flick-あ").exists) window=\(app.windows.firstMatch.frame)")
+        if app.keyboards.count > 0 {
+            print("E2E[\(when)] キーボードの中身:\n" + app.keyboards.firstMatch.debugDescription.split(separator: "\n").prefix(60).map { "E2E   \($0)" }.joined(separator: "\n"))
+        }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let globe = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'keyboard'")).count
+        print("E2E[\(when)] SpringBoard の keyboard を含む要素: \(globe)")
     }
 
     /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るまで切り替える
@@ -64,8 +70,18 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             attachScreen("keyboard-\(attempt)")
             let next = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@",
                 ["Next keyboard", "次のキーボード", "Next Keyboard"], ["Next keyboard", "NextKeyboard"])).firstMatch
-            guard next.exists else { break }
-            next.tap()
+            if next.exists {
+                next.tap()
+                continue
+            }
+            // 地球儀が見えないときは、キーボードの下の左（ホームボタンのない機種で地球儀が出る場所）を押してみる
+            let keyboard = app.keyboards.firstMatch
+            guard keyboard.exists else { break }
+            let frame = keyboard.frame
+            let window = app.windows.firstMatch.frame
+            let y = frame.maxY + 8 < window.maxY ? (frame.maxY + window.maxY) / 2 : frame.maxY - 20
+            print("E2E[切り替え \(attempt)] 地球儀の場所を押す: (30, \(y))")
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: y)).tap()
         }
         logKeyboardElements("見つからない")
         attachScreen("no-keyboard")
