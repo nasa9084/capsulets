@@ -6,6 +6,12 @@ struct KeyboardGuideView: View {
     @State private var deleteFlickDistance = KeyboardSettings.deleteFlickDistance
     @State private var accentColor = KeyboardSettings.accentColor
     @State private var wideAlignment = KeyboardSettings.wideAlignment
+    // データの書き出し・読み込み（別のアプリへの引き継ぎ用）
+    @State private var backupDocument: JSONBackupDocument?
+    @State private var isExporting = false
+    @State private var isImporting = false
+    @State private var pendingImport: KeyboardBackup?
+    @State private var backupMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -70,9 +76,72 @@ struct KeyboardGuideView: View {
                 .onChange(of: deleteFlickDistance) { _, distance in
                     KeyboardSettings.deleteFlickDistance = distance
                 }
+                Section {
+                    Button("データを書き出す", action: exportData)
+                    Button("データを読み込む") { isImporting = true }
+                    if let backupMessage {
+                        Text(backupMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("データの引き継ぎ")
+                } footer: {
+                    Text("定型文とキーボードの設定を 1 つのファイルにして、「ファイル」で選んだ場所に保存します。読み込むと、まだない定型文が足され、設定はファイルのものに変わります。よく使う変換の学習は入りません。")
+                }
             }
             .navigationTitle("キーボード")
+            .fileExporter(
+                isPresented: $isExporting,
+                document: backupDocument,
+                contentType: .json,
+                defaultFilename: BackupFile.filename("keyboard")
+            ) { result in
+                switch result {
+                case .success:
+                    backupMessage = "書き出しました。"
+                case .failure(let error):
+                    backupMessage = "書き出せませんでした: \(error.localizedDescription)"
+                }
+                backupDocument = nil
+            }
+            .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json]) { result in
+                do {
+                    pendingImport = try KeyboardBackup.decode(BackupFile.read(result.get(), maxSize: KeyboardBackup.maxFileSize))
+                } catch {
+                    backupMessage = "読み込めませんでした: \(error.localizedDescription)"
+                }
+            }
+            .alert(
+                "データを読み込みますか？",
+                isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+                presenting: pendingImport
+            ) { backup in
+                Button("読み込む") { applyImport(backup) }
+                Button("キャンセル", role: .cancel) {}
+            } message: { backup in
+                Text("まだない定型文 \(backup.newSnippetCount(existing: SnippetStore.load()))件を足し、キーボードの設定をファイルのものに変えます。")
+            }
         }
+    }
+
+    private func exportData() {
+        do {
+            backupDocument = JSONBackupDocument(data: try KeyboardBackup.current().fileData())
+            isExporting = true
+        } catch {
+            backupMessage = "書き出せませんでした: \(error.localizedDescription)"
+        }
+    }
+
+    private func applyImport(_ backup: KeyboardBackup) {
+        let added = backup.newSnippetCount(existing: SnippetStore.load())
+        backup.apply()
+        // 画面の選択も、保存し直した設定に合わせる（onChange で同じ値をもう一度保存するだけ）
+        accentColor = KeyboardSettings.accentColor
+        wideAlignment = KeyboardSettings.wideAlignment
+        deleteFlickDistance = KeyboardSettings.deleteFlickDistance
+        backupMessage = "読み込みました（定型文 \(added)件を追加）。"
     }
 }
 

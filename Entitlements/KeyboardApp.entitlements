@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- キーボードのアプリと拡張機能で共有する App Group。Bundle ID（project.yml の KEYBOARD_APP_BUNDLE_ID）から作る -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.$(KEYBOARD_APP_BUNDLE_ID)</string>
+	</array>
+</dict>
+</plist>

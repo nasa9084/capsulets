@@ -59,6 +59,22 @@ enum SnippetMenuLayout {
     }
 }
 
+/// このキーボードが入っているアプリ。分けたアプリ（キーボードだけのアプリ）でも、そのアプリの名前を出すために使う
+enum ContainingApp {
+    /// ホーム画面に出る名前。拡張機能の外（テスト用のアプリなど）や、読めなかったときは Capsulets
+    static let name: String = {
+        let url = Bundle.main.bundleURL
+        // 拡張機能は <アプリ>.app/PlugIns/<拡張機能>.appex に入っている
+        guard url.pathExtension == "appex",
+              let app = Bundle(url: url.deletingLastPathComponent().deletingLastPathComponent()),
+              let name = (app.localizedInfoDictionary?["CFBundleDisplayName"]
+                  ?? app.infoDictionary?["CFBundleDisplayName"]) as? String,
+              !name.isEmpty
+        else { return "Capsulets" }
+        return name
+    }()
+}
+
 /// 定型文リスト。指を乗せた行が青くなり、離すと入力される
 struct SnippetMenu: View {
     @ObservedObject var model: SnippetMenuModel
@@ -72,7 +88,7 @@ struct SnippetMenu: View {
                 )
                 VStack(spacing: 0) {
                     if model.snippets.isEmpty {
-                        row(Text("定型文は Capsulets アプリで登録").foregroundStyle(Color.secondary), isHovered: false)
+                        row(Text("定型文は \(ContainingApp.name) アプリで登録").foregroundStyle(Color.secondary), isHovered: false)
                     } else {
                         ForEach(Array(model.snippets.enumerated()), id: \.element.id) { index, snippet in
                             row(

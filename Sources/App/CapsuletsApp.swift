@@ -3,8 +3,10 @@ import SwiftUI
 @main
 struct CapsuletsApp: App {
     init() {
-        // 位置の記録を再開する。iOS が位置の通知のために裏で起動したときも、ここを通る
-        LocationRecorder.shared.start()
+        // 起動時に動かすもの（足あとの位置の記録の再開など）。iOS が位置の通知のために裏で起動したときも、ここを通る
+        for capsulet in CapsuletRegistry.all {
+            capsulet.onLaunch?()
+        }
     }
 
     var body: some Scene {
@@ -24,14 +26,7 @@ struct RootView: View {
     @State private var importError: String?
 
     var body: some View {
-        TabView(selection: $selection) {
-            ForEach(CapsuletRegistry.all) { capsulet in
-                capsulet.makeView()
-                    .id(reloadTokens[capsulet.id])
-                    .tabItem { Label(capsulet.title, systemImage: capsulet.systemImage) }
-                    .tag(capsulet.id)
-            }
-        }
+        content
         .onOpenURL(perform: handle)
         .alert(
             "データを読み込みますか？",
@@ -50,6 +45,24 @@ struct RootView: View {
             Button("OK") {}
         } message: {
             Text(importError ?? "")
+        }
+    }
+
+    /// capsulet が 1 つだけのアプリでは、タブを出さずにその画面だけを出す
+    @ViewBuilder
+    private var content: some View {
+        if CapsuletRegistry.all.count == 1, let only = CapsuletRegistry.all.first {
+            only.makeView()
+                .id(reloadTokens[only.id])
+        } else {
+            TabView(selection: $selection) {
+                ForEach(CapsuletRegistry.all) { capsulet in
+                    capsulet.makeView()
+                        .id(reloadTokens[capsulet.id])
+                        .tabItem { Label(capsulet.title, systemImage: capsulet.systemImage) }
+                        .tag(capsulet.id)
+                }
+            }
         }
     }
 
