@@ -58,6 +58,35 @@ final class KeyboardViewController: UIInputViewController {
         let elapsed = Int(Date().timeIntervalSince(loadedAt) * 1000)
         KeyboardLog.add("表示（読み込みから \(elapsed)ms、高さ \(Int(view.bounds.height))pt）")
         stopDelayingTouches()
+        installDiagnostics()
+    }
+
+    private let debugView = UIView(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+    private var spyInstalled = false
+
+    private func installDiagnostics() {
+        if debugView.superview == nil {
+            debugView.isAccessibilityElement = true
+            debugView.accessibilityIdentifier = "keyboard-debug"
+            debugView.backgroundColor = UIColor(white: 0.5, alpha: 0.05)
+            view.addSubview(debugView)
+        }
+        if !spyInstalled, let window = view.window {
+            let spy = TouchSpy(target: nil, action: nil)
+            spy.target2 = view
+            spy.cancelsTouchesInView = false
+            spy.delaysTouchesBegan = false
+            spy.delaysTouchesEnded = false
+            window.addGestureRecognizer(spy)
+            spyInstalled = true
+        }
+        updateDiagnostics()
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateDiagnostics() }
+    }
+
+    private func updateDiagnostics() {
+        debugView.accessibilityLabel = TouchDiagnostics.describe(self, host: host?.view)
+        view.bringSubviewToFront(debugView)
     }
 
     /// iOS は画面の端のジェスチャー（戻るスワイプなど）を見分けるために、端の近くのタッチをしばらく届けない。
