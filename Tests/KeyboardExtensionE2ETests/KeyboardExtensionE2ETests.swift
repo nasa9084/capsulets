@@ -1,0 +1,172 @@
+import XCTest
+
+/// 本物のキーボード拡張機能（CapsuletsKeyboard）を、Capsulets の「試し打ち」の欄で使うテスト。
+/// シミュレータの設定でキーボードを有効にしておく必要がある（.github/scripts/run-tests.sh の extension-e2e）。
+/// フルアクセスはオフ（既定）のまま。
+///
+/// 拡張機能のキーがテストから見えるか（accessibility で取れるか）は環境しだいなので、
+/// 見えたものをログに出してから、見えるものを使って操作する
+final class KeyboardExtensionE2ETests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = true
+        app = XCUIApplication()
+        app.launch()
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private var textView: XCUIElement { app.textViews.firstMatch }
+    private var text: String { (textView.value as? String) ?? "" }
+
+    private func attachScreen(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// 見えている要素のうち、キーボードに関係しそうなものをログに出す（どこまで見えるかを確かめるため）
+    private func logKeyboardElements(_ when: String) {
+        let lines = app.debugDescription.split(separator: "\n")
+            .filter { $0.contains("flick-") || $0.contains("candidate-") || $0.contains("Keyboard") || $0.contains("keyboard") }
+        print("E2E[\(when)] 見えたキーボードの要素 \(lines.count) 行:")
+        for line in lines.prefix(80) {
+            print("E2E   \(line)")
+        }
+        print("E2E[\(when)] app.keyboards.count=\(app.keyboards.count) flick-あ.exists=\(element("flick-あ").exists)")
+    }
+
+    /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るまで切り替える
+    private func openOurKeyboard(file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let tab = app.tabBars.buttons["キーボード"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "キーボードのタブがない", file: file, line: line)
+        tab.tap()
+        XCTAssertTrue(textView.waitForExistence(timeout: 15), "試し打ちの欄がない", file: file, line: line)
+        textView.tap()
+        // ほかのキーボードが出ていたら、地球儀（次のキーボード）で切り替える
+        for attempt in 0..<4 {
+            if element("flick-あ").waitForExistence(timeout: 10) {
+                return true
+            }
+            logKeyboardElements("切り替え \(attempt)")
+            attachScreen("keyboard-\(attempt)")
+            let next = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@",
+                ["Next keyboard", "次のキーボード", "Next Keyboard"], ["Next keyboard", "NextKeyboard"])).firstMatch
+            guard next.exists else { break }
+            next.tap()
+        }
+        logKeyboardElements("見つからない")
+        attachScreen("no-keyboard")
+        XCTFail("Capsulets のキーボードのキー（flick-あ）が見えない", file: file, line: line)
+        return false
+    }
+
+    private func clear() {
+        let button = app.buttons["消去"]
+        if button.exists, button.isEnabled {
+            button.tap()
+        }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '' OR value == nil"), object: textView)], timeout: 5)
+    }
+
+    private func flick(_ key: String, dx: CGFloat = 0, dy: CGFloat = 0) {
+        let start = element("flick-\(key)").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        if dx == 0, dy == 0 {
+            start.tap()
+        } else {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)))
+        }
+    }
+
+    private func waitForText(_ predicate: String, _ argument: String, timeout: TimeInterval = 10) -> Bool {
+        XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate, argument), object: textView)],
+            timeout: timeout
+        ) == .completed
+    }
+
+    /// 読みを打つ。打てた（欄に読みが出た）かを返す
+    private func type(_ reading: [(String, CGFloat, CGFloat)], expect: String) -> Bool {
+        for (key, dx, dy) in reading {
+            flick(key, dx: dx, dy: dy)
+        }
+        return waitForText("value == %@", expect)
+    }
+
+    private func candidate(where match: (String) -> Bool) -> XCUIElement? {
+        let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'candidate-'"))
+        for index in 0..<min(cells.count, 12) {
+            let cell = cells.element(boundBy: index)
+            if cell.exists, match(cell.label) { return cell }
+        }
+        return nil
+    }
+
+    /// セルの中の場所（point: セルの左上からの pt）
+    private struct Spot {
+        let name: String
+        let point: (CGRect) -> CGVector
+    }
+
+    private let spots: [Spot] = [
+        Spot(name: "中央（文字の上）") { CGVector(dx: $0.width / 2, dy: $0.height / 2) },
+        Spot(name: "左上の角") { _ in CGVector(dx: 3, dy: 3) },
+        Spot(name: "右上の角") { CGVector(dx: $0.width - 3, dy: 3) },
+        Spot(name: "左下の角") { CGVector(dx: 3, dy: $0.height - 3) },
+        Spot(name: "右下の角") { CGVector(dx: $0.width - 3, dy: $0.height - 3) },
+        Spot(name: "左の余白") { CGVector(dx: 4, dy: $0.height / 2) },
+        Spot(name: "右の余白") { CGVector(dx: $0.width - 4, dy: $0.height / 2) },
+        Spot(name: "上の端") { CGVector(dx: $0.width / 2, dy: 2) },
+        Spot(name: "下の端") { CGVector(dx: $0.width / 2, dy: $0.height - 2) },
+    ]
+
+    /// 読みを打って候補を 1 つ選び、セルの中のいろいろな場所をタップして、それぞれ確定するかを確かめる
+    private func checkCandidateSpots(
+        reading: [(String, CGFloat, CGFloat)], kana: String, kind: String, match: @escaping (String) -> Bool
+    ) {
+        var results: [String] = []
+        for spot in spots {
+            clear()
+            guard type(reading, expect: kana) else {
+                XCTFail("[\(kind)] 読み「\(kana)」が打てない（欄: \(text)）")
+                return
+            }
+            guard let cell = candidate(where: match) else {
+                logKeyboardElements("候補なし")
+                XCTFail("[\(kind)] 「\(kana)」の候補が見つからない")
+                return
+            }
+            let label = cell.label
+            let frame = cell.frame
+            let offset = spot.point(frame)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: frame.minX + offset.dx, dy: frame.minY + offset.dy))
+                .tap()
+            let committed = waitForText("value != %@", kana, timeout: 4)
+            results.append("\(spot.name): \(committed ? "確定" : "反応なし")（候補 \(label)、セル \(frame)、欄 \(text)）")
+            XCTAssertTrue(committed, "[\(kind)] 候補「\(label)」の\(spot.name)をタップしても確定しない（セル \(frame)）")
+        }
+        print("E2E[\(kind)] 結果:\n" + results.map { "E2E   " + $0 }.joined(separator: "\n"))
+    }
+
+    /// 字画の少ない 1 文字の候補（「い」→「胃」「井」など、漢字 1 文字）
+    func testSparseOneCharacterCandidate() {
+        guard openOurKeyboard() else { return }
+        logKeyboardElements("開いた")
+        checkCandidateSpots(reading: [("あ", -40, 0)], kana: "い", kind: "1文字") { label in
+            label.count == 1 && label != "い" && label != "イ"
+        }
+    }
+
+    /// 字画の多い候補（「かんじ」→「漢字」「感じ」）
+    func testDenseKanjiCandidate() {
+        guard openOurKeyboard() else { return }
+        checkCandidateSpots(reading: [("か", 0, 0), ("わ", 0, -40), ("さ", -40, 0)], kana: "かんし", kind: "漢字") { label in
+            label.count >= 2 && label.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        }
+    }
+}
