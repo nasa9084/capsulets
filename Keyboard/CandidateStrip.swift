@@ -27,7 +27,7 @@ struct CandidateStrip: UIViewRepresentable {
     }
 }
 
-final class CandidateStripView: UIView {
+final class CandidateStripView: UIView, UIScrollViewDelegate {
     var onSelect: (Int) -> Void = { _ in }
     var onClipboard: () -> Void = {}
     var accent: UIColor = .systemBlue
@@ -58,6 +58,7 @@ final class CandidateStripView: UIView {
         // 指が横に動いてスクロールが始まったら、候補へのタッチは取り消す（スクロールでは選ばない）
         scrollView.canCancelContentTouches = true
         scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.delegate = self
         scrollView.addSubview(content)
         addSubview(scrollView)
         content.strip = self
@@ -92,6 +93,11 @@ final class CandidateStripView: UIView {
         let width = content.layout(height: bounds.height)
         content.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
         scrollView.contentSize = CGSize(width: width, height: bounds.height)
+        content.updateAccessibility(visible: scrollView.bounds)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        content.updateAccessibility(visible: scrollView.bounds)
     }
 }
 
@@ -195,6 +201,17 @@ final class CandidateStripContent: UIView {
             x += width
         }
         return x + Self.edgePadding
+    }
+
+    /// 欄に見えている候補だけを読み上げ（とテスト）の対象にする（SwiftUI で作っていたときと同じ）。
+    /// 欄の外にはみ出している候補は、スクロールして見えるようになってから対象になる
+    func updateAccessibility(visible: CGRect) {
+        for cell in cells {
+            let isVisible = cell.frame.minX >= visible.minX - 0.5 && cell.frame.maxX <= visible.maxX + 0.5
+            if cell.label.accessibilityElementsHidden == isVisible {
+                cell.label.accessibilityElementsHidden = !isVisible
+            }
+        }
     }
 
     // MARK: - 押している候補の色
