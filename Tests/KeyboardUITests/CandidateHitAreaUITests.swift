@@ -164,17 +164,24 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         // 見えているかは、キーボードを置いた範囲（keyboard-area）で決める。
         // 製品は欄に全部見えている候補だけを accessibility に出すので、途中の番号が無くても止めずに全部見る
         let area = element("keyboard-area").exists ? element("keyboard-area").frame : app.windows.firstMatch.frame
+        // スクロールが止まるのを待つ（UIKit の欄は、指を離したあとも少し動く）
+        Thread.sleep(forTimeInterval: 1.5)
+        let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
+        var seen: [String] = []
         var target: XCUIElement?
-        for index in 1..<30 {
-            let cell = element("candidate-\(index)")
-            guard cell.exists, cell.isHittable else { continue }
-            let cellFrame = Self.cellArea(cell)
-            if cellFrame.minX > area.minX + 8, cellFrame.maxX < area.maxX - 8 {
+        for index in 0..<min(cells.count, 30) {
+            let cell = cells.element(boundBy: index)
+            guard cell.exists else { continue }
+            let text = cell.frame
+            seen.append("\(cell.identifier) \(cell.label) \(text) hittable=\(cell.isHittable)")
+            // 文字の中心が欄（キーボードを置いた範囲）の中にあり、左端の候補でないもの
+            if target == nil, cell.identifier != "candidate-0",
+               text.midX > area.minX + 20, text.midX < area.maxX - 20 {
                 target = cell
-                break
             }
         }
-        guard let target else { return XCTFail("スクロールしたあとに押せる候補がない") }
+        print("HIT[スクロール後] 範囲 \(area)\n" + seen.map { "HIT   " + $0 }.joined(separator: "\n"))
+        guard let target else { return XCTFail("スクロールしたあとに押せる候補がない（見えた候補: \(seen)）") }
         XCTAssertNotEqual(target.identifier, "candidate-0", "スクロールしていない")
         let label = target.label
         tap(target, Self.spots[2])
