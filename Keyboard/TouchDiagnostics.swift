@@ -12,10 +12,40 @@ final class TouchSpy: UIGestureRecognizer {
             let v = target2.map { touch.location(in: $0) } ?? .zero
             let hit = touch.view.map { String(describing: type(of: $0)) } ?? "nil"
             Self.touches.append("w(\(Int(w.x)),\(Int(w.y)))v(\(Int(v.x)),\(Int(v.y)))\(hit)")
-            if Self.touches.count > 40 { Self.touches.removeFirst() }
+            if Self.touches.count > 120 { Self.touches.removeFirst() }
         }
+        // 失敗にせず、指を離すか取り消されるまで見続ける
+    }
+
+    private var phase = ""
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        phase = "E"
+        Self.touches.append("E[\(otherStates())]")
         state = .failed
     }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        phase = "C"
+        Self.touches.append("C[\(otherStates())]")
+        state = .failed
+    }
+
+    override func reset() {
+        if phase.isEmpty {
+            Self.touches.append("R[\(otherStates())]")
+        }
+        phase = ""
+        super.reset()
+    }
+
+    private func otherStates() -> String {
+        (view?.gestureRecognizers ?? []).filter { $0 !== self }.map { "\(String(describing: type(of: $0)).prefix(12)):\($0.state.rawValue)" }
+            .joined(separator: ",")
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 enum TouchDiagnostics {

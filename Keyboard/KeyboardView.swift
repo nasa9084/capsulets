@@ -333,6 +333,7 @@ struct CandidateBar: View {
     // MARK: - タッチ
 
     private func begin(_ value: DragGesture.Value) {
+        TouchSpy.touches.append("SB(\(Int(value.startLocation.x)),\(Int(value.startLocation.y)))")
         trace.startTime = value.time
         trace.delay = max(0, Date().timeIntervalSince(value.time))
         trace.start = value.startLocation
@@ -369,12 +370,14 @@ struct CandidateBar: View {
         } else {
             outcome = "離す前に候補が一覧から消えたので、何もしない"
         }
+        TouchSpy.touches.append("SE")
         log(distance: distance, duration: duration, listChanged: listChanged, outcome: outcome)
         trace.reset()
     }
 
     /// iOS（画面の端などのジェスチャー）やスクロールが、指を離す前にタッチを引き取った
     private func cancel() {
+        TouchSpy.touches.append("SC")
         pressed = nil
         let duration = Date().timeIntervalSince(trace.startTime ?? Date())
         log(
