@@ -42,6 +42,67 @@ struct KeyTouchSurface: UIViewRepresentable {
     }
 }
 
+/// キーのタッチの集計。キーボードを閉じるたびに 1 行にまとめて KeyboardLog に書く（文字は書かない）。
+/// 1 回分のログで、タッチが押し始めたキーに付いたままか（隣のキーに取られていないか）を確かめられるようにする
+enum KeyTouchStats {
+    /// 押されたキーの数
+    private(set) static var touches = 0
+    /// 押し始めたキーから離れ、ほかのキーの上（キーの外へ、キーの間のすき間より先）で指を離した回数。
+    /// どれも押し始めたキーのタッチとして扱っている（フリックで隣のキーの上まで動かすと、ここに数える）
+    private(set) static var endedOverOtherKey = 0
+    /// 同時に押されていたキーの数の最大
+    private(set) static var maxSimultaneous = 0
+    /// iOS に取り消されたタッチの数
+    private(set) static var cancelled = 0
+    private static var active = 0
+    /// 最後に取り消されたタッチ（画面の位置と時刻）。その指がすぐ別のキーを押し直したかを見るため
+    private static var lastCancel: (point: CGPoint, time: TimeInterval)?
+
+    static func began(at point: CGPoint, time: TimeInterval, kind: String) {
+        touches += 1
+        active += 1
+        maxSimultaneous = max(maxSimultaneous, active)
+        if let lastCancel {
+            let distance = hypot(point.x - lastCancel.point.x, point.y - lastCancel.point.y)
+            let elapsed = time - lastCancel.time
+            if elapsed < 0.3, distance < 40 {
+                // 同じ指が、取り消されたあとに新しいタッチとして届いた可能性が高い（UIKit に移しても起きるなら、次に調べること）
+                KeyboardLog.add("⚠️ 取り消されたタッチのすぐ近くで、キー（\(kind)）が押し直された（\(Int(distance))pt、\(Int(elapsed * 1000))ms 後）")
+            }
+            self.lastCancel = nil
+        }
+    }
+
+    static func ended(overOtherKey: Bool) {
+        active = max(0, active - 1)
+        if overOtherKey {
+            endedOverOtherKey += 1
+        }
+    }
+
+    static func cancelled(at point: CGPoint, time: TimeInterval) {
+        active = max(0, active - 1)
+        cancelled += 1
+        lastCancel = (point, time)
+    }
+
+    /// 閉じたときに呼ぶ。押されたキーがあれば 1 行書いて、数え直す
+    static func flush() {
+        defer {
+            touches = 0
+            endedOverOtherKey = 0
+            maxSimultaneous = 0
+            cancelled = 0
+            active = 0
+        }
+        guard touches > 0 else { return }
+        KeyboardLog.add(
+            "キーのタッチ: \(touches)回、ほかのキーの上で離した \(endedOverOtherKey)回（押し始めたキーとして扱った）、"
+                + "同時に最大 \(maxSimultaneous)本、iOS に取り消された \(cancelled)回"
+        )
+    }
+}
+
 final class KeyTouchView: UIView {
     var kind = ""
     var onBegan: (CGPoint) -> Void = { _ in }
@@ -85,6 +146,7 @@ final class KeyTouchView: UIView {
         tracking = touch
         start = touch.location(in: self)
         startTime = touch.timestamp
+        KeyTouchStats.began(at: touch.location(in: nil), time: touch.timestamp, kind: kind)
         onBegan(start)
     }
 
@@ -98,6 +160,8 @@ final class KeyTouchView: UIView {
         guard let tracking, touches.contains(tracking) else { return }
         let point = tracking.location(in: self)
         self.tracking = nil
+        // キーの間のすき間（6pt）より外で離したら、ほかのキーの上とみなす
+        KeyTouchStats.ended(overOtherKey: !bounds.insetBy(dx: -KeyboardView.spacing, dy: -KeyboardView.spacing).contains(point))
         onEnded(point, isInside(point))
     }
 
@@ -107,7 +171,8 @@ final class KeyTouchView: UIView {
         let point = tracking.location(in: self)
         let distance = Int(hypot(point.x - start.x, point.y - start.y))
         let duration = Int((ProcessInfo.processInfo.systemUptime - startTime) * 1000)
-        KeyboardLog.add("キー（\(kind)）のタッチが取り消された（\(distance)pt 動いた、\(duration)ms）")
+        KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）")
+        KeyTouchStats.cancelled(at: tracking.location(in: nil), time: ProcessInfo.processInfo.systemUptime)
         self.tracking = nil
         onCancelled()
     }

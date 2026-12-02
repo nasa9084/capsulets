@@ -115,6 +115,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         KeyboardLog.add("閉じた")
+        KeyTouchStats.flush()
         state.releaseMemory(reason: "閉じた", includingConverter: false)
         // 閉じたあとも iOS がこの画面を残すことがあるので、SwiftUI の中身を外しておく
         if isShowingKeyboard {
