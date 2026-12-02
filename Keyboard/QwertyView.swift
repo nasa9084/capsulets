@@ -45,13 +45,13 @@ struct QwertyKeys: View {
                 modeKey
                 letterRow(rows[2])
                 if state.tab == .number, state.symbolPage == 0 {
-                    Button {
-                        state.openEmoji()
-                    } label: {
+                    PressKey(
+                        color: KeyColor.normal, pressedColor: KeyColor.pressed,
+                        identifier: "emoji-open", accessibilityLabel: "絵文字",
+                        action: { state.openEmoji() }
+                    ) {
                         Image(systemName: "face.smiling").font(.system(size: 20))
                     }
-                    .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
-                    .accessibilityIdentifier("emoji-open")
                     .frame(width: unit)
                 }
                 DeleteKey(
@@ -73,25 +73,22 @@ struct QwertyKeys: View {
                     onSelect: { state.insertSnippet($0) }
                 )
                 .frame(width: bottomSideWidth)
-                FunctionKey(label: .symbol("keyboard.chevron.compact.down")) { state.dismissKeyboard() }
-                    .accessibilityIdentifier("dismiss")
+                FunctionKey(label: .symbol("keyboard.chevron.compact.down"), id: "dismiss") { state.dismissKeyboard() }
                     .frame(width: unit)
-                Button {
-                    state.space()
-                } label: {
+                PressKey(
+                    color: KeyColor.normal, pressedColor: KeyColor.pressed,
+                    identifier: nil, accessibilityLabel: "space",
+                    action: { state.space() }
+                ) {
                     Text("space").font(.system(size: 16))
                 }
-                .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
                 // 矢印 2 つは、すき間を詰めてひとまとまりに見せる
                 HStack(spacing: 1) {
-                    FunctionKey(label: .symbol("arrow.left")) { state.moveCursor(-1) }
-                        .accessibilityIdentifier("cursor-left")
-                    FunctionKey(label: .symbol("arrow.right")) { state.moveCursor(1) }
-                        .accessibilityIdentifier("cursor-right")
+                    FunctionKey(label: .symbol("arrow.left"), id: "cursor-left") { state.moveCursor(-1) }
+                    FunctionKey(label: .symbol("arrow.right"), id: "cursor-right") { state.moveCursor(1) }
                 }
                 .frame(width: unit * 1.9)
-                FunctionKey(label: .symbol("return")) { state.enter() }
-                    .accessibilityIdentifier("return")
+                FunctionKey(label: .symbol("return"), id: "return") { state.enter() }
                     .frame(width: bottomSideWidth)
             }
         }
@@ -121,8 +118,7 @@ struct QwertyKeys: View {
         if state.tab == .number {
             FunctionKey(label: .text(state.symbolPage == 0 ? "#+=" : "123")) { state.toggleSymbolPage() }
         } else {
-            FunctionKey(label: .symbol(shiftSymbol)) { state.toggleShift() }
-                .accessibilityIdentifier("shift")
+            FunctionKey(label: .symbol(shiftSymbol), id: "shift") { state.toggleShift() }
         }
     }
 
@@ -147,24 +143,28 @@ struct LetterKey: View {
                 Text(label).font(.system(size: 22))
             }
             .foregroundStyle(Color.primary)
-            // 読み上げとテストから、キー 1 つとして見えるようにする
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-            .accessibilityIdentifier("key-\(label)")
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+            .accessibilityHidden(true)
+            // タッチは UIKit で受ける（KeyTouch.swift）。読み上げとテストからは、このキー 1 つとして見える
+            .overlay {
+                KeyTouchSurface(
+                    identifier: "key-\(label)",
+                    label: label,
+                    kind: "文字キー",
+                    began: { _ in
                         flick.update(FlickPreview(
                             frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
                             direction: 2,
                             text: label
                         ))
-                    }
-                    .onEnded { _ in
+                    },
+                    ended: { _, _ in
                         flick.update(nil)
                         action()
-                    }
-            )
+                    },
+                    cancelled: { flick.update(nil) },
+                    activate: action
+                )
+            }
         }
     }
 }

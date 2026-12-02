@@ -34,8 +34,10 @@ final class CandidateStripView: UIView, UIScrollViewDelegate {
 
     /// クリップボードのボタンの番号
     static let clipboardIndex = -1
-    /// 指がこれより動いたら、タップではなく横スクロールとみなす
+    /// 指が横にこれより動いたら、タップではなく横スクロールとみなす
     static let tapTolerance: CGFloat = 14
+    /// 縦の動きは、スクロールではないので大目に見る（欄の高さくらいまで）。指は押すときに縦にずれやすい
+    static let verticalTolerance: CGFloat = 34
     /// 欄の背景。iOS が描くパネルが透けて見える、目では分からない薄さの灰色。
     /// シミュレータではほぼ透明（0.001）でもタッチは届いたが、実機のキーボードでは透明な所のタッチが届かないという報告があるので、
     /// 念のため、届くとされる濃さ（0.01）より少し濃くしておく
@@ -249,6 +251,19 @@ final class CandidateStripContent: UIView {
         /// 欄の中の位置（スクロールに左右されない。ログ用）
         var startInStrip: CGPoint
         var maxMoved: CGFloat = 0
+        /// 横・縦それぞれに動いた最大の距離（タップかどうかを決める）
+        var maxDX: CGFloat = 0
+        var maxDY: CGFloat = 0
+
+        mutating func move(to point: CGPoint) {
+            maxMoved = max(maxMoved, hypot(point.x - start.x, point.y - start.y))
+            maxDX = max(maxDX, abs(point.x - start.x))
+            maxDY = max(maxDY, abs(point.y - start.y))
+        }
+
+        var isTap: Bool {
+            maxDX < CandidateStripView.tapTolerance && maxDY < CandidateStripView.verticalTolerance
+        }
         var index: Int?
         var items: [String]
     }
@@ -287,21 +302,21 @@ final class CandidateStripContent: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard var current = trace, touches.contains(current.touch) else { return }
         let point = current.touch.location(in: self)
-        current.maxMoved = max(current.maxMoved, hypot(point.x - current.start.x, point.y - current.start.y))
+        current.move(to: point)
         trace = current
-        pressed = current.maxMoved < CandidateStripView.tapTolerance ? current.index : nil
+        pressed = current.isTap ? current.index : nil
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard var current = trace, touches.contains(current.touch), let strip else { return }
         let point = current.touch.location(in: self)
-        current.maxMoved = max(current.maxMoved, hypot(point.x - current.start.x, point.y - current.start.y))
+        current.move(to: point)
         trace = nil
         pressed = nil
         let duration = current.touch.timestamp - current.startTime
         let items = strip.currentItems
         let outcome: String
-        if current.maxMoved >= CandidateStripView.tapTolerance {
+        if !current.isTap {
             outcome = "なぞった（スクロール扱い）"
         } else if current.index == CandidateStripView.clipboardIndex {
             if strip.isShowingClipboard {

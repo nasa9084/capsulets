@@ -87,10 +87,8 @@ struct KeyboardView: View {
 
     private func leftColumn(keyboardWidth: CGFloat, unit: CGFloat) -> some View {
         VStack(spacing: Self.spacing) {
-            FunctionKey(label: .symbol("keyboard.chevron.compact.down")) { state.dismissKeyboard() }
-                .accessibilityIdentifier("dismiss")
-            FunctionKey(label: .symbol("arrow.left")) { state.moveCursor(-1) }
-                .accessibilityIdentifier("cursor-left")
+            FunctionKey(label: .symbol("keyboard.chevron.compact.down"), id: "dismiss") { state.dismissKeyboard() }
+            FunctionKey(label: .symbol("arrow.left"), id: "cursor-left") { state.moveCursor(-1) }
             // 押すと切り替わる先のタブ名を出す
             FunctionKey(label: .text(state.nextTab.title)) { state.switchTab() }
             GlobeKey(
@@ -127,13 +125,13 @@ struct KeyboardView: View {
                     keyRow(keys, showsAllLabels: true) { state.inputFlickEnglish($0) }
                 }
                 HStack(spacing: Self.spacing) {
-                    Button {
-                        state.toggleShift()
-                    } label: {
+                    PressKey(
+                        color: KeyColor.normal, pressedColor: KeyColor.pressed,
+                        identifier: "shift", accessibilityLabel: "シフト",
+                        action: { state.toggleShift() }
+                    ) {
                         Image(systemName: shiftSymbol).font(.system(size: 20))
                     }
-                    .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
-                    .accessibilityIdentifier("shift")
                     FlickKey(labels: KanaTable.quotes, title: "'\"()", flick: state.flick) { state.inputDirect($0) }
                     FlickKey(labels: KanaTable.englishPunctuation, title: ".,?!", flick: state.flick) {
                         state.inputDirect($0)
@@ -187,8 +185,7 @@ struct KeyboardView: View {
                 onDeleteToLineStart: { state.deleteToLineStart() },
                 onDeleteToLineEnd: { state.deleteToLineEnd() }
             )
-            FunctionKey(label: .symbol("arrow.right")) { state.moveCursor(1) }
-                .accessibilityIdentifier("cursor-right")
+            FunctionKey(label: .symbol("arrow.right"), id: "cursor-right") { state.moveCursor(1) }
             FunctionKey(label: .text(state.isComposing ? "変換" : "空白")) { state.space() }
             FunctionKey(label: .text(state.isComposing ? "確定" : "改行"), isProminent: state.isComposing) {
                 state.enter()
@@ -290,7 +287,11 @@ final class FlickModel: ObservableObject {
         }
     }
 
-    // MARK: - 途中で別のキーに移ったフリックの引き継ぎ
+    // MARK: - 途中で別のキーに移ったフリックの引き継ぎ（もう使っていない）
+    //
+    // SwiftUI のジェスチャーでキーを受けていたときの回避策。キーのタッチを UIKit で受けるようにしたので（KeyTouch.swift）、
+    // タッチが隣のキーに移ることはなくなり、キーからは呼ばない。ユニットテスト（FlickTests）が使っているので、
+    // テストを外してから消す
 
     /// フリックの元になるキーの情報
     struct Origin {
@@ -373,7 +374,12 @@ struct FlickKey: View {
     /// これ以上指を動かしたらフリックとみなす距離
     static let threshold: CGFloat = 16
 
-    @State private var id = UUID()
+    /// 押し始めた位置。描き直しを起こさないよう、参照で持つ
+    private final class Touch {
+        var start: CGPoint?
+    }
+
+    @State private var touch = Touch()
 
     var body: some View {
         GeometryReader { geometry in
@@ -393,38 +399,40 @@ struct FlickKey: View {
                 }
             }
             .foregroundStyle(Color.primary)
-            // 読み上げとテストから、キー 1 つとして見えるようにする
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title ?? labels[0])
-            .accessibilityIdentifier("flick-\(labels[0])")
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named(KeyboardView.coordinateSpace))
-                    .onChanged { value in
-                        let origin = origin(value, geometry)
-                        let direction = Self.kanaDirection(from: origin.start, to: value.location, labels: origin.labels)
-                        flick.update(FlickPreview(
-                            frame: origin.frame,
-                            direction: direction,
-                            text: origin.labels[direction]
-                        ))
-                    }
-                    .onEnded { value in
-                        let origin = origin(value, geometry)
-                        let direction = Self.kanaDirection(from: origin.start, to: value.location, labels: origin.labels)
-                        flick.finish(owner: id)
+            .accessibilityHidden(true)
+            // タッチは UIKit で受ける（KeyTouch.swift）。読み上げとテストからは、このキー 1 つとして見える
+            .overlay {
+                KeyTouchSurface(
+                    identifier: "flick-\(labels[0])",
+                    label: title ?? labels[0],
+                    kind: "フリックキー",
+                    began: { point in
+                        touch.start = point
+                        show(point, geometry)
+                    },
+                    moved: { point, _ in show(point, geometry) },
+                    ended: { point, _ in
+                        let direction = Self.kanaDirection(from: touch.start ?? point, to: point, labels: labels)
+                        touch.start = nil
                         flick.update(nil)
-                        origin.action(origin.labels[direction])
-                    }
-            )
+                        action(labels[direction])
+                    },
+                    cancelled: {
+                        touch.start = nil
+                        flick.update(nil)
+                    },
+                    activate: { action(labels[0]) }
+                )
+            }
         }
     }
 
-    private func origin(_ value: DragGesture.Value, _ geometry: GeometryProxy) -> FlickModel.Origin {
-        flick.origin(owner: id, location: value.location, own: FlickModel.Origin(
-            start: value.startLocation,
-            labels: labels,
+    private func show(_ point: CGPoint, _ geometry: GeometryProxy) {
+        let direction = Self.kanaDirection(from: touch.start ?? point, to: point, labels: labels)
+        flick.update(FlickPreview(
             frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
-            action: action
+            direction: direction,
+            text: labels[direction]
         ))
     }
 
@@ -495,10 +503,12 @@ struct TapKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        PressKey(
+            color: KeyColor.normal, pressedColor: KeyColor.pressed,
+            identifier: nil, accessibilityLabel: label, kind: "文字キー", action: action
+        ) {
             Text(label).font(.system(size: 17))
         }
-        .buttonStyle(KeyButtonStyle(color: KeyColor.normal, pressedColor: KeyColor.pressed))
     }
 }
 
@@ -511,11 +521,20 @@ struct FunctionKey: View {
 
     let label: Label
     var isProminent = false
+    /// テストから探すための名前（文字のキーは、文字で探せるので省略できる）
+    var id: String?
     let action: () -> Void
     @Environment(\.keyboardAccent) private var accent
 
     var body: some View {
-        Button(action: action) {
+        PressKey(
+            color: isProminent ? accent : KeyColor.function,
+            pressedColor: isProminent ? accent.opacity(0.6) : KeyColor.functionPressed,
+            textColor: isProminent ? Color.white : Color.primary,
+            identifier: id,
+            accessibilityLabel: accessibilityText,
+            action: action
+        ) {
             switch label {
             case .text(let text):
                 Text(text).font(.system(size: 15))
@@ -523,14 +542,30 @@ struct FunctionKey: View {
                 Image(systemName: name).font(.system(size: 18))
             }
         }
-        .buttonStyle(
-            isProminent
-                ? KeyButtonStyle(
-                    color: accent, pressedColor: accent.opacity(0.6), textColor: Color.white
-                )
-                : KeyButtonStyle(color: KeyColor.function, pressedColor: KeyColor.functionPressed)
-        )
     }
+
+    /// 読み上げる名前
+    private var accessibilityText: String {
+        switch label {
+        case .text(let text):
+            return text
+        case .symbol(let name):
+            return Self.symbolNames[name] ?? name
+        }
+    }
+
+    private static let symbolNames: [String: String] = [
+        "keyboard.chevron.compact.down": "キーボードを閉じる",
+        "arrow.left": "左へ",
+        "arrow.right": "右へ",
+        "arrow.left.to.line": "範囲を縮める",
+        "arrow.right.to.line": "範囲を伸ばす",
+        "return": "改行",
+        "shift": "シフト",
+        "shift.fill": "シフト",
+        "capslock.fill": "大文字のまま",
+        "face.smiling": "絵文字",
+    ]
 }
 
 /// キーの形のボタン。押している間は色を変える
@@ -554,12 +589,22 @@ struct DeleteKey: View {
     let onDeleteToLineStart: () -> Void
     let onDeleteToLineEnd: () -> Void
 
-    @State private var isPressed = false
-    /// 行削除のフリックと判定する距離。押し始めに設定を読み直す
-    @State private var threshold = CGFloat(KeyboardSettings.deleteFlickDistance)
-    /// 押しっぱなしの連続削除が始まったか（始まっていたら、指を離したときには消さない）
-    @State private var didRepeat = false
-    @State private var timer: Timer?
+    /// 押している間の様子。描き直しを起こさないよう、参照で持つ
+    private final class Touch {
+        var start: CGPoint?
+        /// 行削除のフリックと判定する距離。押し始めに設定を読み直す
+        var threshold = CGFloat(KeyboardSettings.deleteFlickDistance)
+        /// 押しっぱなしの連続削除が始まったか（始まっていたら、指を離したときには消さない）
+        var didRepeat = false
+        var timer: Timer?
+
+        func stopRepeat() {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    @State private var touch = Touch()
 
     var body: some View {
         GeometryReader { geometry in
@@ -567,51 +612,66 @@ struct DeleteKey: View {
                 Image(systemName: "delete.left").font(.system(size: 18))
             }
             .foregroundStyle(Color.primary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("削除")
-            .accessibilityIdentifier("delete")
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let direction = flickDirection(value.translation)
-                        if !isPressed {
-                            isPressed = true
-                            didRepeat = false
-                            threshold = CGFloat(KeyboardSettings.deleteFlickDistance)
-                            startRepeat()
-                        }
+            .accessibilityHidden(true)
+            .overlay {
+                KeyTouchSurface(
+                    identifier: "delete",
+                    label: "削除",
+                    traits: .button,
+                    kind: "削除キー",
+                    began: { point in
+                        touch.start = point
+                        touch.didRepeat = false
+                        touch.threshold = CGFloat(KeyboardSettings.deleteFlickDistance)
+                        startRepeat()
+                        show(direction: 0, geometry)
+                    },
+                    moved: { point, _ in
+                        let direction = flickDirection(from: touch.start ?? point, to: point)
                         if direction != 0 {
-                            stopRepeat()
+                            touch.stopRepeat()
                         }
-                        flick.update(FlickPreview(
-                            frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
-                            direction: direction,
-                            text: direction == 1 ? "行頭" : direction == 2 ? "行末" : "⌫"
-                        ))
-                    }
-                    .onEnded { value in
-                        stopRepeat()
-                        isPressed = false
+                        show(direction: direction, geometry)
+                    },
+                    ended: { point, _ in
+                        touch.stopRepeat()
                         flick.update(nil)
-                        switch flickDirection(value.translation) {
+                        let direction = flickDirection(from: touch.start ?? point, to: point)
+                        touch.start = nil
+                        switch direction {
                         case 1: onDeleteToLineStart()
                         case 2: onDeleteToLineEnd()
                         default:
-                            if !didRepeat {
+                            if !touch.didRepeat {
                                 onDelete()
                             }
                         }
-                    }
-            )
+                    },
+                    cancelled: {
+                        touch.stopRepeat()
+                        touch.start = nil
+                        flick.update(nil)
+                    },
+                    activate: onDelete
+                )
+            }
         }
-        .onDisappear(perform: stopRepeat)
+        .onDisappear { touch.stopRepeat() }
+    }
+
+    private func show(direction: Int, _ geometry: GeometryProxy) {
+        flick.update(FlickPreview(
+            frame: geometry.frame(in: .named(KeyboardView.coordinateSpace)),
+            direction: direction,
+            text: direction == 1 ? "行頭" : direction == 2 ? "行末" : "⌫"
+        ))
     }
 
     /// 0: フリックなし, 1: 左, 2: 上
-    private func flickDirection(_ translation: CGSize) -> Int {
-        let (dx, dy) = (translation.width, translation.height)
+    private func flickDirection(from start: CGPoint, to location: CGPoint) -> Int {
+        let (dx, dy) = (location.x - start.x, location.y - start.y)
         // 行削除は取り消せないので、文字キーより長く動かさないと反応しないようにする（距離はアプリで設定）
-        guard max(abs(dx), abs(dy)) >= threshold else { return 0 }
+        guard max(abs(dx), abs(dy)) >= touch.threshold else { return 0 }
         if abs(dx) > abs(dy) {
             return dx < 0 ? 1 : 0
         }
@@ -620,18 +680,15 @@ struct DeleteKey: View {
 
     /// 少し待ってから連続で削除する
     private func startRepeat() {
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
-            didRepeat = true
+        touch.stopRepeat()
+        let touch = touch
+        touch.timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+            touch.didRepeat = true
             onDelete()
-            timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+            touch.timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
                 onDelete()
             }
         }
-    }
-
-    private func stopRepeat() {
-        timer?.invalidate()
-        timer = nil
     }
 }
 
