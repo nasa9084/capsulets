@@ -117,7 +117,12 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
 
     /// 左端（画面の端）の候補の左側と、見えている最後の候補の右側
     func testFirstAndLastVisibleCandidates() {
-        let window = { self.app.windows.firstMatch.frame }
+        // 見えているかは、キーボードを置いた範囲（keyboard-area）の右端で決める。
+        // テスト用アプリでは、キーボード（約 381pt）が画面（466pt）より狭いので、画面の右端では欄の外の候補を選んでしまう
+        let keyboardRight = {
+            let area = self.element("keyboard-area")
+            return area.exists ? area.frame.maxX : self.app.windows.firstMatch.frame.maxX
+        }
         for (name, pick) in [("左端", 0), ("見えている最後", -1)] {
             for spot in [Self.spots[1], Self.spots[6]] {
                 launch()
@@ -125,13 +130,15 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
                 XCTAssertTrue(element("candidate-0").waitForExistence(timeout: 15))
                 var target = element("candidate-0")
                 if pick == -1 {
-                    // 1 つずつ問い合わせると遅いので、番号で直接たどり、画面からはみ出たところでやめる
-                    let right = window().maxX
+                    // 1 つずつ問い合わせると遅いので、番号で直接たどり、欄からはみ出たところでやめる
+                    // （製品は欄に見えている候補だけを accessibility に出すので、exists でも止まる）
+                    let right = keyboardRight()
                     for index in 1..<10 {
                         let cell = element("candidate-\(index)")
-                        guard cell.exists, Self.cellArea(cell).maxX <= right else { break }
+                        guard cell.exists, cell.isHittable, Self.cellArea(cell).maxX <= right - 4 else { break }
                         target = cell
                     }
+                    XCTAssertLessThanOrEqual(Self.cellArea(target).maxX, right, "選んだ候補が欄の外にある")
                 }
                 let label = target.label
                 tap(target, spot)
