@@ -4,6 +4,8 @@ import SwiftUI
 /// 上に入力中の文字（変換する範囲を強調）、真ん中に候補、下に範囲の調整・次候補・確定
 struct CandidatePanel: View {
     @ObservedObject var state: KeyboardState
+    /// 閉じるボタンに指が触れている間 true
+    @State private var isClosePressed = false
 
     private static let bottomBarHeight: CGFloat = 50
     private let columns = [GridItem(.flexible(), spacing: 1), GridItem(.flexible(), spacing: 1)]
@@ -64,17 +66,20 @@ struct CandidatePanel: View {
                 }
                 .padding(.horizontal, 10)
             Spacer()
-            Button {
-                state.closeCandidatePanel()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Color.primary)
-                    .frame(width: 44, height: KeyboardView.candidateBarHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("panel-close")
+            // この見出しはキーボードの上端の帯にあり、拡張機能では SwiftUI の Button が上半分で反応しない。
+            // タッチは UIKit（TouchTarget）で受ける（docs/keyboard-notes.md）
+            Image(systemName: "xmark")
+                .font(.system(size: 16))
+                .foregroundStyle(Color.primary)
+                // 押している間は、以前の Button（.plain）と同じように薄くする
+                .opacity(isClosePressed ? 0.3 : 1)
+                .frame(width: 44, height: KeyboardView.candidateBarHeight)
+                .accessibilityHidden(true)
+                .overlay {
+                    TouchTarget(identifier: "panel-close", label: "閉じる", isPressed: $isClosePressed) {
+                        state.closeCandidatePanel()
+                    }
+                }
         }
         .background(Color(uiColor: .systemBackground))
     }
