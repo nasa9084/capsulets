@@ -161,12 +161,15 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -250, dy: 0)))
         // スクロールしただけでは選ばれない
         XCTAssertFalse(wait(for: element("marked"), "label == %@", "M:", timeout: 1.5), "スクロールで候補が選ばれた")
-        let window = app.windows.firstMatch.frame
+        // 見えているかは、キーボードを置いた範囲（keyboard-area）で決める。
+        // 製品は欄に全部見えている候補だけを accessibility に出すので、途中の番号が無くても止めずに全部見る
+        let area = element("keyboard-area").exists ? element("keyboard-area").frame : app.windows.firstMatch.frame
         var target: XCUIElement?
-        for index in 1..<20 {
+        for index in 1..<30 {
             let cell = element("candidate-\(index)")
-            guard cell.exists else { break }
-            if Self.cellArea(cell).minX > window.minX + 20, Self.cellArea(cell).maxX < window.maxX - 20 {
+            guard cell.exists, cell.isHittable else { continue }
+            let cellFrame = Self.cellArea(cell)
+            if cellFrame.minX > area.minX + 8, cellFrame.maxX < area.maxX - 8 {
                 target = cell
                 break
             }

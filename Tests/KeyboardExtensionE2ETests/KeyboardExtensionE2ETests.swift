@@ -48,8 +48,41 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         print("E2E[\(when)] SpringBoard の keyboard を含む要素: \(globe)")
     }
 
-    /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るまで切り替える
+    /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るのを待つ。
+    ///
+    /// 拡張機能が時間内に起動しないと、iOS は代わりに同じ言語の標準のキーボード（日本語かな）を出す
+    /// （CI で、シミュレータを起動し直した直後や、絵文字の一覧を使ったテストのあとに起きた）。
+    /// 標準のキーボードには地球儀が見えないので切り替えられない。そのときは試し打ちのアプリを起動し直して、もう一度出す
     private func openOurKeyboard(file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                print("E2E[開き直し \(attempt)] 試し打ちのアプリを起動し直す")
+                app.terminate()
+                app.launch()
+            }
+            guard focusTextView(file: file, line: line) else { continue }
+            // 1 回目は、拡張機能の起動（変換エンジンの準備を含む）に時間がかかることがあるので長めに待つ
+            if element("flick-あ").waitForExistence(timeout: attempt == 0 ? 60 : 45) {
+                return true
+            }
+            // 前のテストで QWERTY のまま終わっていたら（配列は覚えられている）、地球儀でフリックに戻す
+            if element("key-q").exists, element("globe").exists {
+                element("globe").tap()
+                if element("flick-あ").waitForExistence(timeout: 10) { return true }
+            }
+            logKeyboardElements("開き直し \(attempt) の前")
+            attachScreen("keyboard-\(attempt)")
+            let systemKeyboard = app.descendants(matching: .any).matching(identifier: "UIKeyboardLayoutStar Preview").firstMatch
+            print("E2E[開き直し \(attempt)] 標準のキーボードが出ている: \(systemKeyboard.exists)")
+        }
+        logKeyboardElements("見つからない")
+        attachScreen("no-keyboard")
+        XCTFail("Capsulets のキーボードのキー（flick-あ）が見えない", file: file, line: line)
+        return false
+    }
+
+    /// 「キーボード」タブを開いて、試し打ちの欄を選ぶ
+    private func focusTextView(file: StaticString, line: UInt) -> Bool {
         // タブの要素の種類は iOS の版で変わるので、名前で探す
         let tab = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ AND elementType != %d", "キーボード", XCUIElement.ElementType.navigationBar.rawValue))
@@ -57,39 +90,21 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         guard tab.waitForExistence(timeout: 30) else {
             print("E2E[タブなし]\n" + app.debugDescription.split(separator: "\n").prefix(120).joined(separator: "\n"))
             attachScreen("no-tab")
-            XCTFail("キーボードのタブがない", file: file, line: line)
             return false
         }
         tab.tap()
-        XCTAssertTrue(textView.waitForExistence(timeout: 15), "試し打ちの欄がない", file: file, line: line)
+        guard textView.waitForExistence(timeout: 15) else { return false }
         textView.tap()
-        // ほかのキーボードが出ていたら、地球儀（次のキーボード）で切り替える
-        for attempt in 0..<4 {
-            // 起動し直した直後は、拡張機能の読み込みに時間がかかる
-            if element("flick-あ").waitForExistence(timeout: attempt == 0 ? 40 : 10) {
-                return true
-            }
-            logKeyboardElements("切り替え \(attempt)")
-            attachScreen("keyboard-\(attempt)")
-            let next = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@",
-                ["Next keyboard", "次のキーボード", "Next Keyboard"], ["Next keyboard", "NextKeyboard"])).firstMatch
-            if next.exists {
-                next.tap()
-                continue
-            }
-            // 地球儀が見えないときは、キーボードの下の左（ホームボタンのない機種で地球儀が出る場所）を押してみる
-            let keyboard = app.keyboards.firstMatch
-            guard keyboard.exists else { break }
-            let frame = keyboard.frame
-            let window = app.windows.firstMatch.frame
-            let y = frame.maxY + 8 < window.maxY ? (frame.maxY + window.maxY) / 2 : frame.maxY - 20
-            print("E2E[切り替え \(attempt)] 地球儀の場所を押す: (30, \(y))")
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: y)).tap()
-        }
-        logKeyboardElements("見つからない")
-        attachScreen("no-keyboard")
-        XCTFail("Capsulets のキーボードのキー（flick-あ）が見えない", file: file, line: line)
-        return false
+        return true
+    }
+
+    /// いちばん最初に動くテスト（名前の順で最初）。シミュレータを起動し直した直後の、拡張機能の初回の起動をここで済ませる
+    func test0WarmUpKeyboard() {
+        XCTAssertTrue(openOurKeyboard(), "Capsulets のキーボードが出ない")
+        // 変換エンジンの準備も済ませておく（最初の 1 文字で辞書を読む）
+        flick("あ")
+        XCTAssertTrue(waitForText("value == %@", "あ", timeout: 30), "最初の 1 文字が入らない（欄: \(text)）")
+        clear()
     }
 
     private func clear() {
