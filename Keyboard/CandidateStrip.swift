@@ -139,6 +139,15 @@ final class CandidateStripContent: UIView {
     }
 
     private var cells: [Cell] = []
+
+    /// 画面から外れたときは、タッチの終わりが届かないことがあるので、記録を捨てる
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            trace = nil
+            pressed = nil
+        }
+    }
     private static let cellPadding: CGFloat = 12
     private static let minCellWidth: CGFloat = 44
     private static let edgePadding: CGFloat = 4
@@ -252,6 +261,14 @@ final class CandidateStripContent: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // 前のタッチの終わり（離した・取り消された）が届かなかったときに、記録が残ったままになって、
+        // それ以降のタッチをすべて無視することがないようにする（指がもう離れていれば、記録を捨てる）
+        if let current = trace, current.touch.phase == .ended || current.touch.phase == .cancelled
+            || current.touch.view !== self {
+            KeyboardLog.add("候補の欄: 前のタッチの終わりが届いていなかったので、記録を捨てた")
+            trace = nil
+            pressed = nil
+        }
         guard trace == nil, let touch = touches.first, let strip else { return }
         let point = touch.location(in: self)
         let index = cellIndex(at: point)
