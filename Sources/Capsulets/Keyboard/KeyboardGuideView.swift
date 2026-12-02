@@ -29,10 +29,6 @@ struct KeyboardGuideView: View {
                     NavigationLink("定型文") {
                         SnippetListView()
                     }
-                    NavigationLink("単語の登録") {
-                        UserDictionaryListView()
-                    }
-                    .accessibilityIdentifier("user-dictionary")
                     NavigationLink("キーボードのログ") {
                         KeyboardLogView()
                     }
@@ -84,6 +80,10 @@ struct KeyboardGuideView: View {
                     KeyboardSettings.deleteFlickDistance = distance
                 }
                 Section {
+                    NavigationLink("単語の登録") {
+                        UserDictionaryListView()
+                    }
+                    .accessibilityIdentifier("user-dictionary")
                     Button("変換の学習を消す", role: .destructive) {
                         isConfirmingLearningReset = true
                     }
@@ -95,9 +95,9 @@ struct KeyboardGuideView: View {
                             .accessibilityIdentifier("learning-reset-status")
                     }
                 } header: {
-                    Text("変換の学習")
+                    Text("変換")
                 } footer: {
-                    Text("キーボードは、どの候補を選んだかを覚えて、よく選ぶ候補を先に出します。消すと、最初の並びに戻ります。")
+                    Text("単語の登録: よみを打つと、登録した単語が変換の候補に出ます。変換の学習: キーボードは、どの候補を選んだかを覚えて、よく選ぶ候補を先に出します。消すと、最初の並びに戻ります。")
                 }
                 .confirmationDialog("変換の学習を消しますか？", isPresented: $isConfirmingLearningReset, titleVisibility: .visible) {
                     Button("学習を消す", role: .destructive) {
