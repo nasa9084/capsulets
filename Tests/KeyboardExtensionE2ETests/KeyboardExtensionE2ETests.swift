@@ -124,7 +124,8 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         }
     }
 
-    private func waitForText(_ predicate: String, _ argument: String, timeout: TimeInterval = 10) -> Bool {
+    /// CI のマシンが混んでいると、拡張機能の反応が 10 秒以上遅れることがある（打った文字が 10 秒を過ぎてから欄に出た）
+    private func waitForText(_ predicate: String, _ argument: String, timeout: TimeInterval = 30) -> Bool {
         XCTWaiter.wait(
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate, argument), object: textView)],
             timeout: timeout
@@ -136,7 +137,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         for (key, dx, dy) in reading {
             flick(key, dx: dx, dy: dy)
         }
-        return waitForText("value == %@", expect)
+        return waitForText("value == %@", expect, timeout: 30)
     }
 
     private func candidate(where match: (String) -> Bool) -> XCUIElement? {
@@ -190,7 +191,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: frame.minX + offset.dx, dy: frame.minY + offset.dy))
                 .tap()
-            let committed = waitForText("value != %@", kana, timeout: 4)
+            let committed = waitForText("value != %@", kana, timeout: 8)
             results.append("\(spot.name): \(committed ? "確定" : "反応なし")（候補 \(label)、セル \(frame)、欄 \(text)）")
             XCTAssertTrue(committed, "[\(kind)] 候補「\(label)」の\(spot.name)をタップしても確定しない（セル \(frame)）")
         }
@@ -213,7 +214,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             let frame = cell.frame
             let point = CGPoint(x: frame.minX - 8, y: frame.midY + CGFloat(dy))
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
-            let committed = waitForText("value != %@", "い", timeout: 4)
+            let committed = waitForText("value != %@", "い", timeout: 8)
             results.append("文字の中心から \(dy)pt（y=\(Int(point.y))）: \(committed ? "確定" : "反応なし")")
             if !committed { dead.append(dy) }
         }
@@ -233,7 +234,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         CGPoint(x: x ?? frame.midX, y: frame.minY + frame.height * fraction)
     }
 
-    private func waitFor(_ element: XCUIElement, exists: Bool, timeout: TimeInterval = 4) -> Bool {
+    private func waitFor(_ element: XCUIElement, exists: Bool, timeout: TimeInterval = 8) -> Bool {
         XCTWaiter.wait(
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == %@", NSNumber(value: exists)), object: element)],
             timeout: timeout
@@ -272,7 +273,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             guard close.waitForExistence(timeout: 10) else { return XCTFail("候補の一覧が開かない") }
             let frame = close.frame
             tap(at: point(in: frame, fraction))
-            let closed = waitFor(close, exists: false) && element("flick-あ").waitForExistence(timeout: 4)
+            let closed = waitFor(close, exists: false) && element("flick-あ").waitForExistence(timeout: 8)
             record("一覧の閉じるボタンの\(half)", closed, "ボタン \(frame)")
             if !closed {
                 // 下のほうを押して閉じておく
@@ -289,7 +290,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             if cell.waitForExistence(timeout: 10) {
                 let frame = cell.frame
                 tap(at: point(in: frame, 0.12))
-                let ok = waitForText("value != %@", "かんし", timeout: 4) && !text.contains("かんし")
+                let ok = waitForText("value != %@", "かんし", timeout: 8) && !text.contains("かんし")
                     || waitFor(element("panel-close"), exists: false)
                 record("一覧の最初の候補の上の端", ok, "セル \(frame)、欄 \(text)")
             }
@@ -310,7 +311,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             let key = element("key-q")
             let frame = key.frame
             tap(at: point(in: frame, fraction))
-            record("QWERTY の q の\(half)", waitForText("value == %@", "q", timeout: 4), "キー \(frame)、欄 \(text)")
+            record("QWERTY の q の\(half)", waitForText("value == %@", "q", timeout: 8), "キー \(frame)、欄 \(text)")
         }
         // 絵文字の一覧（数字のページの顔のキーから）
         clear()
@@ -327,7 +328,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             guard cell.waitForExistence(timeout: 10) else { return XCTFail("絵文字が出ない") }
             let frame = cell.frame
             tap(at: point(in: frame, fraction))
-            record("絵文字の一覧の最初の絵文字の\(half)", waitForText("value != %@", "", timeout: 4), "セル \(frame)、欄 \(text)")
+            record("絵文字の一覧の最初の絵文字の\(half)", waitForText("value != %@", "", timeout: 8), "セル \(frame)、欄 \(text)")
         }
         back.tap()
         _ = app.buttons["ABC"].waitForExistence(timeout: 10)
@@ -346,7 +347,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             clear()
             let frame = element("flick-1").frame
             tap(at: point(in: frame, fraction))
-            record("数字の 1 の\(half)", waitForText("value == %@", "1", timeout: 4), "キー \(frame)、欄 \(text)")
+            record("数字の 1 の\(half)", waitForText("value == %@", "1", timeout: 8), "キー \(frame)、欄 \(text)")
         }
         app.buttons["あいう"].tap()
         printProbes("数字のページ")
@@ -393,14 +394,14 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             }
             clear()
             element("flick-か").tap()
-            guard waitForText("value == %@", "か", timeout: 10) else {
+            guard waitForText("value == %@", "か", timeout: 30) else {
                 record("\(name)・\(kind.name)", false, "前の文字「か」が打てない（欄: \(text)）")
                 continue
             }
             let target = element("flick-\(key)")
             let frame = target.frame
             drag(from: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), dx: dx, dy: dy, kind)
-            let ok = waitForText("value == %@", "か" + expected, timeout: 4)
+            let ok = waitForText("value == %@", "か" + expected, timeout: 8)
             let shown = element("flick-あ").exists
             record("\(name)・\(kind.name)", ok && shown, "キー \(frame)、移動 (\(Int(dx)), \(Int(dy)))、欄 \(text.debugDescription)、キーボード \(shown ? "出ている" : "閉じた")")
         }
@@ -433,7 +434,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             clear()
             flick("か")
             flick("か", dx: -40)
-            guard waitForText("value == %@", "かき", timeout: 10) else {
+            guard waitForText("value == %@", "かき", timeout: 30) else {
                 record("削除キーを左の「さ」まで・\(kind.name)", false, "前の文字が打てない（欄: \(text)）")
                 continue
             }
@@ -441,7 +442,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
             let frame = delete.frame
             drag(from: delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), dx: -neighbour, dy: 0, kind)
             // 入力中の文字は行頭までの削除で全部消える。「さ」が入っていないこと
-            let ok = waitForText("value == %@", "", timeout: 4) && !text.contains("さ")
+            let ok = waitForText("value == %@", "", timeout: 8) && !text.contains("さ")
             record("削除キーを左の「さ」まで・\(kind.name)", ok, "キー \(frame)、欄 \(text.debugDescription)")
         }
         printProbes("削除キーのフリック")
@@ -458,7 +459,7 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         if mode.waitForExistence(timeout: 10) {
             let frame = mode.frame
             tap(at: CGPoint(x: frame.minX + 2, y: frame.midY))
-            let ok = element("flick-a").waitForExistence(timeout: 4)
+            let ok = element("flick-a").waitForExistence(timeout: 8)
             record("左の端（切り替えキー）", ok, "キー \(frame)")
             if ok {
                 app.buttons["☆123"].tap()
@@ -472,28 +473,28 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         if type([("あ", 0, 0)], expect: "あ") {
             let frame = element("delete").frame
             tap(at: CGPoint(x: frame.maxX - 2, y: frame.midY))
-            record("右の端（削除キー）", waitForText("value == %@", "", timeout: 4), "キー \(frame)、欄 \(text)")
+            record("右の端（削除キー）", waitForText("value == %@", "", timeout: 8), "キー \(frame)、欄 \(text)")
         }
         // 下の端: いちばん下の段の「わ」
         clear()
         let wa = element("flick-わ")
         let waFrame = wa.frame
         tap(at: CGPoint(x: waFrame.midX, y: waFrame.maxY - 2))
-        record("下の端（わ）", waitForText("value == %@", "わ", timeout: 4), "キー \(waFrame)、欄 \(text)")
+        record("下の端（わ）", waitForText("value == %@", "わ", timeout: 8), "キー \(waFrame)、欄 \(text)")
         // 右下の角: 改行（何も打っていないとき）
         clear()
         let enter = app.buttons["改行"]
         if enter.waitForExistence(timeout: 5) {
             let frame = enter.frame
             tap(at: CGPoint(x: frame.maxX - 2, y: frame.maxY - 2))
-            record("右下の角（改行）", waitForText("value == %@", "\n", timeout: 4), "キー \(frame)、欄 \(text.debugDescription)")
+            record("右下の角（改行）", waitForText("value == %@", "\n", timeout: 8), "キー \(frame)、欄 \(text.debugDescription)")
         }
         // 左下の角: 地球儀（QWERTY に切り替わる）
         clear()
         let globe = element("globe")
         let globeFrame = globe.frame
         tap(at: CGPoint(x: globeFrame.minX + 2, y: globeFrame.maxY - 2))
-        let switched = element("key-q").waitForExistence(timeout: 4)
+        let switched = element("key-q").waitForExistence(timeout: 8)
         record("左下の角（地球儀）", switched, "キー \(globeFrame)")
         if switched { _ = toggleLayout(expect: "flick-あ") }
         printProbes("キーボードの端")
