@@ -53,6 +53,10 @@ struct KeyboardView: View {
     }
 
     /// 変換候補とキー
+    ///
+    /// 注意: 本物のキーボード拡張機能では、キーボードの上端から約 17pt の帯に触れても SwiftUI のジェスチャー（Button を含む）が始まらない
+    /// （タッチは届いているのに、SwiftUI が受け取らない）。この帯（候補の欄・候補の一覧の見出しなど）に置く押せるものは、
+    /// UIKit でタッチを受けること（CandidateStrip、TouchTarget）。extension-e2e のテストで確かめている。docs/keyboard-notes.md
     private func keys(isWide: Bool) -> some View {
         VStack(spacing: 0) {
             CandidateBar(state: state)
