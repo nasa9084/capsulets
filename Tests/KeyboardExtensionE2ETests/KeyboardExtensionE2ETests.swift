@@ -206,6 +206,189 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         XCTAssertTrue(dead.isEmpty, "候補の欄の中で反応しない高さがある（文字の中心からの pt）: \(dead)")
     }
 
+    // MARK: - キーボードの上のほうにある、ほかの部品
+
+    /// 画面の座標で押す
+    private func tap(at point: CGPoint) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+    }
+
+    /// 要素の上半分（高さの 1/4）と下半分（3/4）
+    private func point(in frame: CGRect, _ fraction: CGFloat, x: CGFloat? = nil) -> CGPoint {
+        CGPoint(x: x ?? frame.midX, y: frame.minY + frame.height * fraction)
+    }
+
+    private func waitFor(_ element: XCUIElement, exists: Bool, timeout: TimeInterval = 4) -> Bool {
+        XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == %@", NSNumber(value: exists)), object: element)],
+            timeout: timeout
+        ) == .completed
+    }
+
+    /// 結果を 1 行ずつ覚えて、最後にまとめてログに出す。反応しなかったものは失敗にする（本当の不具合なので、そのまま残す）
+    private var probes: [String] = []
+
+    private func record(_ name: String, _ ok: Bool, _ detail: String, file: StaticString = #filePath, line: UInt = #line) {
+        probes.append("\(name): \(ok ? "反応した" : "反応なし")（\(detail)）")
+        XCTAssertTrue(ok, "\(name) を押しても反応しない（\(detail)）", file: file, line: line)
+    }
+
+    private func printProbes(_ title: String) {
+        print("E2E[\(title)] 結果:\n" + probes.map { "E2E   " + $0 }.joined(separator: "\n"))
+        probes = []
+    }
+
+    /// 地球儀キーで QWERTY に、もう一度でフリックに戻す
+    private func toggleLayout(expect key: String) -> Bool {
+        element("globe").tap()
+        return element(key).waitForExistence(timeout: 10)
+    }
+
+    /// 候補の一覧（変換キーで開く）の見出しにある閉じるボタンを、上半分と下半分に分けて押す
+    func testPanelHeaderCloseButtonHalves() {
+        guard openOurKeyboard() else { return }
+        for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
+            clear()
+            guard type([("か", 0, 0), ("わ", 0, -40), ("さ", -40, 0)], expect: "かんし") else {
+                return XCTFail("読みが打てない（欄: \(text)）")
+            }
+            app.buttons["変換"].tap()
+            let close = element("panel-close")
+            guard close.waitForExistence(timeout: 10) else { return XCTFail("候補の一覧が開かない") }
+            let frame = close.frame
+            tap(at: point(in: frame, fraction))
+            let closed = waitFor(close, exists: false) && element("flick-あ").waitForExistence(timeout: 4)
+            record("一覧の閉じるボタンの\(half)", closed, "ボタン \(frame)")
+            if !closed {
+                // 下のほうを押して閉じておく
+                tap(at: point(in: frame, 0.9))
+                _ = waitFor(close, exists: false, timeout: 6)
+            }
+            // 一覧の最初の候補の上の端も、ついでに確かめる（見出しのすぐ下）
+        }
+        // 一覧のいちばん上の候補のセル（見出しのすぐ下）の上の端
+        clear()
+        if type([("か", 0, 0), ("わ", 0, -40), ("さ", -40, 0)], expect: "かんし") {
+            app.buttons["変換"].tap()
+            let cell = element("panel-candidate-0")
+            if cell.waitForExistence(timeout: 10) {
+                let frame = cell.frame
+                tap(at: point(in: frame, 0.12))
+                let ok = waitForText("value != %@", "かんし", timeout: 4) && !text.contains("かんし")
+                    || waitFor(element("panel-close"), exists: false)
+                record("一覧の最初の候補の上の端", ok, "セル \(frame)、欄 \(text)")
+            }
+        }
+        printProbes("一覧の見出し")
+    }
+
+    /// QWERTY のいちばん上の段のキーと、絵文字の一覧のいちばん上の段
+    func testQwertyAndEmojiTopRows() {
+        guard openOurKeyboard() else { return }
+        guard toggleLayout(expect: "key-q") else { return XCTFail("QWERTY にならない") }
+        defer {
+            // ほかのテストのため、フリックに戻す（配列は次回も覚えられている）
+            if element("key-q").exists { _ = toggleLayout(expect: "flick-あ") }
+        }
+        for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
+            clear()
+            let key = element("key-q")
+            let frame = key.frame
+            tap(at: point(in: frame, fraction))
+            record("QWERTY の q の\(half)", waitForText("value == %@", "q", timeout: 4), "キー \(frame)、欄 \(text)")
+        }
+        // 絵文字の一覧（数字のページの顔のキーから）
+        clear()
+        app.buttons["123"].tap()
+        let open = element("emoji-open")
+        guard open.waitForExistence(timeout: 10) else { return XCTFail("顔のキーがない") }
+        open.tap()
+        let back = app.buttons["戻る"]
+        guard back.waitForExistence(timeout: 10) else { return XCTFail("絵文字の一覧が開かない") }
+        for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
+            clear()
+            let cell = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'emoji-' AND identifier != 'emoji-open'")).firstMatch
+            guard cell.waitForExistence(timeout: 10) else { return XCTFail("絵文字が出ない") }
+            let frame = cell.frame
+            tap(at: point(in: frame, fraction))
+            record("絵文字の一覧の最初の絵文字の\(half)", waitForText("value != %@", "", timeout: 4), "セル \(frame)、欄 \(text)")
+        }
+        back.tap()
+        _ = app.buttons["ABC"].waitForExistence(timeout: 10)
+        app.buttons["ABC"].tap()
+        printProbes("QWERTY と絵文字")
+    }
+
+    /// フリックの数字のページの、いちばん上の段のキー
+    func testNumberLayoutTopRow() {
+        guard openOurKeyboard() else { return }
+        app.buttons["ABC"].tap()
+        guard app.buttons["☆123"].waitForExistence(timeout: 10) else { return XCTFail("英語のページにならない") }
+        app.buttons["☆123"].tap()
+        guard element("flick-1").waitForExistence(timeout: 10) else { return XCTFail("数字のページにならない") }
+        for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
+            clear()
+            let frame = element("flick-1").frame
+            tap(at: point(in: frame, fraction))
+            record("数字の 1 の\(half)", waitForText("value == %@", "1", timeout: 4), "キー \(frame)、欄 \(text)")
+        }
+        app.buttons["あいう"].tap()
+        printProbes("数字のページ")
+    }
+
+    // MARK: - キーボードの左・右・下の端
+
+    /// 端のキーの、キーボードの端に近いところ（キーの端から 2pt）を押す
+    func testKeyboardEdges() {
+        guard openOurKeyboard() else { return }
+        // 左の端: 左の列の切り替えキー（日本語のときは「ABC」）
+        clear()
+        let mode = app.buttons["ABC"]
+        if mode.waitForExistence(timeout: 10) {
+            let frame = mode.frame
+            tap(at: CGPoint(x: frame.minX + 2, y: frame.midY))
+            let ok = element("flick-a").waitForExistence(timeout: 4)
+            record("左の端（切り替えキー）", ok, "キー \(frame)")
+            if ok {
+                app.buttons["☆123"].tap()
+                _ = app.buttons["あいう"].waitForExistence(timeout: 5)
+                app.buttons["あいう"].tap()
+                _ = element("flick-あ").waitForExistence(timeout: 5)
+            }
+        }
+        // 右の端: 削除キー
+        clear()
+        if type([("あ", 0, 0)], expect: "あ") {
+            let frame = element("delete").frame
+            tap(at: CGPoint(x: frame.maxX - 2, y: frame.midY))
+            record("右の端（削除キー）", waitForText("value == %@", "", timeout: 4), "キー \(frame)、欄 \(text)")
+        }
+        // 下の端: いちばん下の段の「わ」
+        clear()
+        let wa = element("flick-わ")
+        let waFrame = wa.frame
+        tap(at: CGPoint(x: waFrame.midX, y: waFrame.maxY - 2))
+        record("下の端（わ）", waitForText("value == %@", "わ", timeout: 4), "キー \(waFrame)、欄 \(text)")
+        // 右下の角: 改行（何も打っていないとき）
+        clear()
+        let enter = app.buttons["改行"]
+        if enter.waitForExistence(timeout: 5) {
+            let frame = enter.frame
+            tap(at: CGPoint(x: frame.maxX - 2, y: frame.maxY - 2))
+            record("右下の角（改行）", waitForText("value == %@", "\n", timeout: 4), "キー \(frame)、欄 \(text.debugDescription)")
+        }
+        // 左下の角: 地球儀（QWERTY に切り替わる）
+        clear()
+        let globe = element("globe")
+        let globeFrame = globe.frame
+        tap(at: CGPoint(x: globeFrame.minX + 2, y: globeFrame.maxY - 2))
+        let switched = element("key-q").waitForExistence(timeout: 4)
+        record("左下の角（地球儀）", switched, "キー \(globeFrame)")
+        if switched { _ = toggleLayout(expect: "flick-あ") }
+        printProbes("キーボードの端")
+    }
+
     /// 字画の少ない 1 文字の候補（「い」→「胃」「井」など、漢字 1 文字）
     func testSparseOneCharacterCandidate() {
         guard openOurKeyboard() else { return }
