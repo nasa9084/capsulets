@@ -352,6 +352,101 @@ final class KeyboardExtensionE2ETests: XCTestCase {
         printProbes("数字のページ")
     }
 
+    // MARK: - 隣のキーまで指が入るフリック
+
+    /// 指の動かし方
+    private enum Drag: CaseIterable {
+        /// すばやく（XCUITest の既定の速さ）
+        case fast
+        /// ゆっくり（途中の位置がたくさん届く）
+        case slow
+        /// 押したまま少し待ってから動かす
+        case holdThenDrag
+
+        var name: String {
+            switch self {
+            case .fast: "速い"
+            case .slow: "ゆっくり"
+            case .holdThenDrag: "少し押してから"
+            }
+        }
+    }
+
+    private func drag(from start: XCUICoordinate, dx: CGFloat, dy: CGFloat, _ kind: Drag) {
+        let end = start.withOffset(CGVector(dx: dx, dy: dy))
+        switch kind {
+        case .fast:
+            start.press(forDuration: 0.05, thenDragTo: end)
+        case .slow:
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 150, thenHoldForDuration: 0.05)
+        case .holdThenDrag:
+            start.press(forDuration: 0.3, thenDragTo: end, withVelocity: 400, thenHoldForDuration: 0.1)
+        }
+    }
+
+    /// 「か」を打ってから、key をフリックする。欄が「か」+ expected になるか（隣のキーに取られていないか）
+    private func checkFlick(_ name: String, key: String, dx: CGFloat, dy: CGFloat, expected: String) {
+        for kind in Drag.allCases {
+            if !element("flick-あ").exists {
+                // 前のケースでキーボードが閉じたら、開き直す
+                guard openOurKeyboard() else { return }
+            }
+            clear()
+            element("flick-か").tap()
+            guard waitForText("value == %@", "か", timeout: 10) else {
+                record("\(name)・\(kind.name)", false, "前の文字「か」が打てない（欄: \(text)）")
+                continue
+            }
+            let target = element("flick-\(key)")
+            let frame = target.frame
+            drag(from: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), dx: dx, dy: dy, kind)
+            let ok = waitForText("value == %@", "か" + expected, timeout: 4)
+            let shown = element("flick-あ").exists
+            record("\(name)・\(kind.name)", ok && shown, "キー \(frame)、移動 (\(Int(dx)), \(Int(dy)))、欄 \(text.debugDescription)、キーボード \(shown ? "出ている" : "閉じた")")
+        }
+    }
+
+    /// 1 つ隣のキーの中まで（キー 1 つ分 = 84pt + すき間 6pt）
+    private let neighbour: CGFloat = 90
+
+    func testFlickIntoNeighbourKeys() {
+        guard openOurKeyboard() else { return }
+        // 指がキーの中にとどまる、ふつうのフリック（比べるため）
+        checkFlick("さを右に（キーの中）", key: "さ", dx: 30, dy: 0, expected: "せ")
+        checkFlick("あを左に（キーの中）", key: "あ", dx: -30, dy: 0, expected: "い")
+        // 隣のキーの中まで
+        checkFlick("さを右の削除キーまで", key: "さ", dx: neighbour, dy: 0, expected: "せ")
+        checkFlick("あを左の閉じるキーまで", key: "あ", dx: -neighbour, dy: 0, expected: "い")
+        checkFlick("あを下の「た」まで", key: "あ", dx: 0, dy: 56, expected: "お")
+        checkFlick("わを上の「や」まで", key: "わ", dx: 0, dy: -56, expected: "ん")
+        checkFlick("わを上の「な」まで", key: "わ", dx: 0, dy: -112, expected: "ん")
+        checkFlick("はを右の → キーまで", key: "は", dx: neighbour, dy: 0, expected: "へ")
+        checkFlick("まを左の切り替えキーまで", key: "ま", dx: -neighbour, dy: 0, expected: "み")
+        checkFlick("らを右の変換キーまで", key: "ら", dx: neighbour, dy: 0, expected: "れ")
+        printProbes("隣のキーまでのフリック")
+    }
+
+    /// 削除キーのフリックが、かなのキーの上で終わっても、そのかなは入らない
+    func testDeleteFlickEndingOverKanaKey() {
+        guard openOurKeyboard() else { return }
+        for kind in Drag.allCases {
+            clear()
+            flick("か")
+            flick("か", dx: -40)
+            guard waitForText("value == %@", "かき", timeout: 10) else {
+                record("削除キーを左の「さ」まで・\(kind.name)", false, "前の文字が打てない（欄: \(text)）")
+                continue
+            }
+            let delete = element("delete")
+            let frame = delete.frame
+            drag(from: delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), dx: -neighbour, dy: 0, kind)
+            // 入力中の文字は行頭までの削除で全部消える。「さ」が入っていないこと
+            let ok = waitForText("value == %@", "", timeout: 4) && !text.contains("さ")
+            record("削除キーを左の「さ」まで・\(kind.name)", ok, "キー \(frame)、欄 \(text.debugDescription)")
+        }
+        printProbes("削除キーのフリック")
+    }
+
     // MARK: - キーボードの左・右・下の端
 
     /// 端のキーの、キーボードの端に近いところ（キーの端から 2pt）を押す
