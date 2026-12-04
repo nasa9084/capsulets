@@ -1,7 +1,7 @@
 import XCTest
 @testable import AppTestHost
 
-/// 変換の学習を消す手続き（アプリが印を書き、キーボードが次に出たときに消す）
+/// The procedure for clearing conversion learning (the app writes a marker, and the keyboard clears the next time it appears)
 final class LearningResetTests: XCTestCase {
     private let requestedKey = "keyboard.learningResetRequestedAt"
     private let doneKey = "keyboard.learningResetDoneAt"
@@ -24,7 +24,7 @@ final class LearningResetTests: XCTestCase {
         AppGroup.defaults.removeObject(forKey: doneKey)
     }
 
-    // MARK: - 消すかどうかの判断
+    // MARK: - Deciding whether to clear
 
     func testNoRequestMeansNoReset() {
         XCTAssertFalse(LearningReset.shouldReset(requested: nil, handled: nil, isComposing: false))
@@ -44,11 +44,11 @@ final class LearningResetTests: XCTestCase {
     func testNoResetWhileComposing() {
         XCTAssertFalse(LearningReset.shouldReset(requested: 100, handled: nil, isComposing: true))
         XCTAssertFalse(LearningReset.shouldReset(requested: 100, handled: 50, isComposing: true))
-        // 入力が終われば消す
+        // Clear once typing is finished
         XCTAssertTrue(LearningReset.shouldReset(requested: 100, handled: 50, isComposing: false))
     }
 
-    /// アプリが頼む → キーボードが消す → もう一度頼む、の流れを値だけでたどる
+    /// Trace the flow "the app asks → the keyboard clears → ask again" by values only
     func testRequestHandleRequestAgain() {
         var handled: Double?
         let first = LearningReset.request(now: Date(timeIntervalSince1970: 1_000))
@@ -61,7 +61,7 @@ final class LearningResetTests: XCTestCase {
         XCTAssertFalse(LearningReset.shouldReset(requested: LearningReset.requestedAt, handled: handled, isComposing: false))
     }
 
-    // MARK: - 印
+    // MARK: - Marker
 
     func testNothingRequestedByDefault() {
         XCTAssertNil(LearningReset.requestedAt)
@@ -105,13 +105,13 @@ final class LearningResetTests: XCTestCase {
         XCTAssertEqual(LearningReset.status(requested: nil, done: nil), .none)
         XCTAssertEqual(LearningReset.status(requested: nil, done: 10), .none)
         XCTAssertEqual(LearningReset.status(requested: 100, done: nil), .pending(Date(timeIntervalSince1970: 100)))
-        // 前の頼みの「消した」は、今の頼みには数えない
+        // The "cleared" of a previous request does not count for the current request
         XCTAssertEqual(LearningReset.status(requested: 100, done: 50), .pending(Date(timeIntervalSince1970: 100)))
         XCTAssertEqual(LearningReset.status(requested: 100, done: 100), .done(Date(timeIntervalSince1970: 100)))
         XCTAssertEqual(LearningReset.status(requested: 100, done: 150), .done(Date(timeIntervalSince1970: 100)))
     }
 
-    // MARK: - 消すファイル
+    // MARK: - Files to delete
 
     func testLearningFileNames() {
         for name in [
@@ -134,7 +134,7 @@ final class LearningResetTests: XCTestCase {
         XCTAssertEqual(try LearningReset.removeLearningFiles(in: directory), learning.count)
         let left = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
         XCTAssertEqual(left, others.sorted())
-        // もう一度動かしても何も起きない
+        // Running it again does nothing
         XCTAssertEqual(try LearningReset.removeLearningFiles(in: directory), 0)
     }
 

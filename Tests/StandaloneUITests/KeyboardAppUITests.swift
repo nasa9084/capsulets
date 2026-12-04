@@ -1,6 +1,6 @@
 import XCTest
 
-/// キーボードのアプリ（KeyboardApp）が起動して、設定の画面が出るか（キーボード拡張機能そのものは動かさない）
+/// Whether the keyboard app (KeyboardApp) launches and shows the settings screen (the keyboard extension itself is not run)
 final class KeyboardAppUITests: XCTestCase {
     func testLaunchShowsKeyboardSettings() {
         continueAfterFailure = false

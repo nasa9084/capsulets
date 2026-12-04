@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// キーボードの動きの記録を見る（うまく起動しないときの調査用）
+/// View the keyboard's activity log (for investigating when it does not start properly)
 struct KeyboardLogView: View {
     @State private var entries: [KeyboardLog.Entry] = []
     @State private var isConfirmingClear = false

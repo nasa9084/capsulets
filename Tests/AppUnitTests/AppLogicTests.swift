@@ -1,7 +1,7 @@
 import XCTest
 @testable import AppTestHost
 
-/// ごはんくじのデータとお店のリンク
+/// Gohan Kuji data and shop links
 final class FortuneMealTests: XCTestCase {
     override func tearDown() {
         let defaults = AppGroup.defaults
@@ -39,7 +39,7 @@ final class FortuneMealTests: XCTestCase {
         XCTAssertFalse(Meal(name: "x", place: "").placeIsLink)
     }
 
-    /// 名前順は、漢字も読みに直して五十音順にする
+    /// Sorting by name converts kanji to readings and uses gojuon order
     func testSortKeyOrdersByReading() {
         let names = ["ラーメン", "寿司", "カレー", "そば"]
         let sorted = names
@@ -49,7 +49,7 @@ final class FortuneMealTests: XCTestCase {
         XCTAssertEqual(sorted, ["カレー", "寿司", "そば", "ラーメン"])
     }
 
-    /// カタカナもひらがなにそろえて並べる（長音「ー」は「え」になるが、並び順には困らない）
+    /// Katakana is also normalized to hiragana for sorting (the long vowel mark "ー" becomes "え", but that is no problem for the sort order)
     func testSortKeyTurnsKatakanaIntoHiragana() {
         XCTAssertTrue(Meal(name: "カレー").sortKey.hasPrefix("かれ"), Meal(name: "カレー").sortKey)
         XCTAssertEqual(Meal(name: "Pizza").sortKey, "Pizza")
@@ -73,7 +73,7 @@ final class FortuneMealTests: XCTestCase {
         XCTAssertEqual(FortuneMealStore.loadPresets(), presets)
     }
 
-    /// 旧アプリからの移行（capsulets://import/fortuneMeal）
+    /// Migration from the old app (capsulets://import/fortuneMeal)
     func testImportFromOldApp() throws {
         let meal = Meal(name: "牛丼")
         let export = FortuneMealStore.Export(
@@ -102,7 +102,7 @@ final class FortuneMealTests: XCTestCase {
     }
 }
 
-/// アプリで保存して、キーボード拡張機能が読む設定
+/// Settings saved by the app and read by the keyboard extension
 final class SharedKeyboardSettingsTests: XCTestCase {
     override func tearDown() {
         KeyboardSettings.accentColor = KeyboardSettings.defaultAccentColor
@@ -141,7 +141,7 @@ final class SharedKeyboardSettingsTests: XCTestCase {
         XCTAssertEqual(SnippetStore.load(), [])
     }
 
-    /// キーボードのログ（App Group のファイル）。アプリの「キーボードのログ」の画面はこれを読む
+    /// The keyboard log (a file in the App Group). The app's "Keyboard log" screen reads this
     func testKeyboardLogWritesAndClears() throws {
         try XCTSkipIf(
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id) == nil,
@@ -153,7 +153,7 @@ final class SharedKeyboardSettingsTests: XCTestCase {
         KeyboardLog.flush()
         let lines = KeyboardLog.load().map(\.line)
         XCTAssertEqual(lines.count, 2)
-        // 新しい順。先頭に時刻とメモリ使用量が付く
+        // Newest first. The time and memory usage are added at the front
         XCTAssertTrue(lines[0].hasSuffix(" 2行目"), lines[0])
         XCTAssertTrue(lines[1].contains("MB] 1行目"), lines[1])
         XCTAssertTrue(KeyboardLog.text().contains("1行目"))

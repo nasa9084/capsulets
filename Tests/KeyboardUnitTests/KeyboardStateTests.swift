@@ -1,7 +1,7 @@
 import XCTest
 @testable import KeyboardTestHost
 
-/// 入力 → 変換 → 確定の流れ。入力欄の代わりに FakeTextProxy を使う
+/// The flow of input → conversion → commit. Uses FakeTextProxy in place of the text field
 @MainActor
 final class KeyboardStateTests: XCTestCase {
     private var state: KeyboardState!

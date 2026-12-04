@@ -1,11 +1,11 @@
 import XCTest
 
-/// テスト用のアプリに置いたキーボードを、実際にタップ・フリックして確かめるテストの土台
+/// The base for tests that actually tap and flick the keyboard placed in the test app
 class KeyboardUITestCase: XCTestCase {
     var app: XCUIApplication!
 
-    /// 前のテストで起動したアプリと、そのときの環境変数。
-    /// 同じ環境変数なら起動し直さず、テスト用アプリの「リセット」で起動直後と同じ状態に戻す（1 回で 10 秒以上速い）
+    /// The app launched by the previous test, and its environment variables.
+    /// With the same environment variables, do not relaunch; return to the same state as right after launch with the test app's "reset" (over 10 seconds faster each time)
     private static var running: (app: XCUIApplication, environment: [String: String])?
 
     override func setUp() {
@@ -13,14 +13,14 @@ class KeyboardUITestCase: XCTestCase {
     }
 
     override func tearDown() {
-        // 失敗したテストのあとは、状態がわからないので起動し直す
+        // After a failed test the state is unknown, so relaunch
         if testRun?.hasSucceeded == false, let running = Self.running {
             running.app.terminate()
             Self.running = nil
         }
     }
 
-    /// 起動する。settings はテスト用アプリの TestSettings に渡す環境変数（LAYOUT, SNIPPETS など）
+    /// Launch. settings are environment variables passed to the test app's TestSettings (LAYOUT, SNIPPETS, and so on)
     func launch(
         before: String = "", after: String = "", clipboard: String? = nil,
         settings: [String: String] = [:], waitFor key: String = "flick-あ"
@@ -38,7 +38,7 @@ class KeyboardUITestCase: XCTestCase {
             XCTAssertTrue(wait(for: element("committed"), "label == %@", text), "リセットで入力欄が戻らない")
             XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:"), "リセットで入力中の文字が消えない")
         } else {
-            // 前のアプリを先に終わらせておく（新しく起動するときの終了待ちで、起動に失敗することがあった）
+            // Terminate the previous app first (waiting for it to finish when launching a new one sometimes made the launch fail)
             let previous: XCUIApplication = Self.running?.app ?? app ?? XCUIApplication()
             if previous.state != .notRunning {
                 previous.terminate()
@@ -55,7 +55,7 @@ class KeyboardUITestCase: XCTestCase {
         XCTAssertTrue(element(key).waitForExistence(timeout: 20), "キーボードが出ない（\(key)）")
     }
 
-    /// 起動した直後は、最初のタップが届かないことがあった。キーが反応するまで（3 回まで）押してから、リセットで元に戻す
+    /// Right after launch, the first tap sometimes did not arrive. Press until a key responds (up to 3 times), then restore with a reset
     private func warmUp(_ key: String, before: String, after: String) {
         let initial = "C:\((before + "|" + after).replacingOccurrences(of: "\n", with: "⏎"))"
         for _ in 0..<3 {
@@ -77,7 +77,7 @@ class KeyboardUITestCase: XCTestCase {
     var committed: String { String(element("committed").label.dropFirst(2)) }
     var marked: String { String(element("marked").label.dropFirst(2)) }
 
-    /// 表示が条件を満たすまで待つ（Actions のマシンは混んでいると遅いので、長めに待つ）
+    /// Wait until the display satisfies the condition (machines on Actions are slow when busy, so wait longer)
     func wait(
         for element: XCUIElement, _ format: String, _ arguments: CVarArg..., timeout: TimeInterval = 15
     ) -> Bool {
@@ -86,7 +86,7 @@ class KeyboardUITestCase: XCTestCase {
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 
-    /// 確定した文字が expected になるのを待つ（改行は ⏎、カーソルは |）
+    /// Wait until the committed text becomes expected (newline is ⏎, cursor is |)
     func waitForCommitted(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(
             wait(for: element("committed"), "label == %@", "C:\(expected)"),
@@ -105,13 +105,13 @@ class KeyboardUITestCase: XCTestCase {
         XCTAssertTrue(element(identifier).waitForExistence(timeout: 15), "\(identifier) が出ない", file: file, line: line)
     }
 
-    /// キーを押して、指定の方向へすばやく動かして離す
+    /// Press a key, move quickly in the given direction, and release
     func flick(_ identifier: String, dx: CGFloat = 0, dy: CGFloat = 0) {
         let start = element(identifier).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)))
     }
 
-    /// 削除キーのフリック。長押しの連続削除（0.4 秒後）が始まらないよう、速く動かす
+    /// Flick on the delete key. Move fast so that the continuous deletion from holding (after 0.4 seconds) does not start
     func flickDelete(dx: CGFloat = 0, dy: CGFloat = 0) {
         let start = element("delete").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(
@@ -124,14 +124,14 @@ class KeyboardUITestCase: XCTestCase {
         element("flick-\(center)").tap()
     }
 
-    /// かなをタップとフリックで打つ（テストで使う文字だけ）
+    /// Type kana with taps and flicks (only the characters used in tests)
     func typeKana(_ text: String) {
         let keys: [Character: (String, CGFloat, CGFloat)] = [
             "あ": ("あ", 0, 0), "い": ("あ", -40, 0), "う": ("あ", 0, -40),
             "か": ("か", 0, 0), "き": ("か", -40, 0), "さ": ("さ", 0, 0), "し": ("さ", -40, 0),
             "た": ("た", 0, 0), "は": ("は", 0, 0), "ん": ("わ", 0, -40),
         ]
-        // 1 文字ずつ、入ったのを確かめてから次を打つ（どの文字で失敗したかがわかるように）
+        // One character at a time, checking that it went in before typing the next (so we can tell which character failed)
         var typed = marked
         for character in text {
             guard let (key, dx, dy) = keys[character] else { return XCTFail("\(character) の打ち方がない") }
@@ -145,7 +145,7 @@ class KeyboardUITestCase: XCTestCase {
         }
     }
 
-    /// 候補の欄から、絵文字で始まる候補（「🤔 thinking」など）をタップする
+    /// From the candidate strip, tap a candidate starting with an emoji (such as "🤔 thinking")
     func tapEmojiCandidate(_ emoji: String, file: StaticString = #filePath, line: UInt = #line) {
         let candidate = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'candidate-' AND label BEGINSWITH %@", emoji))
@@ -154,7 +154,7 @@ class KeyboardUITestCase: XCTestCase {
         candidate.tap()
     }
 
-    /// 「かんじ」を打つ（候補が多く、変換の範囲を変えられる長さ）
+    /// Type "かんじ" (a length with many candidates where the conversion range can be changed)
     func typeKanji() {
         typeKana("かんし")
         app.buttons["゛゜小"].tap()

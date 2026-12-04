@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct CapsuletsApp: App {
     init() {
-        // 起動時に動かすもの（足あとの位置の記録の再開など）。iOS が位置の通知のために裏で起動したときも、ここを通る
+        // What to run at launch (such as resuming Ashiato's location recording). This path is also taken when iOS launches the app in the background for a location notification
         for capsulet in CapsuletRegistry.all {
             capsulet.onLaunch?()
         }
@@ -16,11 +16,11 @@ struct CapsuletsApp: App {
     }
 }
 
-/// 画面下部のタブで capsulet を切り替える
+/// Switch capsulets with the tabs at the bottom of the screen
 struct RootView: View {
-    /// 最後に開いていた capsulet を次回も開く
+    /// Open the capsulet that was last open next time too
     @AppStorage("app.selectedCapsulet") private var selection = CapsuletRegistry.all.first?.id ?? ""
-    /// データを読み込んだ capsulet の画面を作り直して、保存し直した内容を読ませるための目印
+    /// A marker used to rebuild the screen of the capsulet whose data was imported, so it reads the re-saved content
     @State private var reloadTokens: [String: UUID] = [:]
     @State private var pendingImport: PendingImport?
     @State private var importError: String?
@@ -48,7 +48,7 @@ struct RootView: View {
         }
     }
 
-    /// capsulet が 1 つだけのアプリでは、タブを出さずにその画面だけを出す
+    /// In an app with only one capsulet, show just that screen without tabs
     @ViewBuilder
     private var content: some View {
         if CapsuletRegistry.all.count == 1, let only = CapsuletRegistry.all.first {
@@ -66,7 +66,7 @@ struct RootView: View {
         }
     }
 
-    /// `capsulets://import/<capsulet id>?data=<base64url の JSON>`
+    /// `capsulets://import/<capsulet id>?data=<base64url JSON>`
     private func handle(_ url: URL) {
         guard url.scheme == "capsulets", url.host() == "import" else { return }
         let id = url.lastPathComponent
@@ -108,7 +108,7 @@ struct PendingImport {
 }
 
 extension Data {
-    /// URL に入れられる base64（`+` → `-`、`/` → `_`、`=` なし）を読む
+    /// Read URL-safe base64 (`+` → `-`, `/` → `_`, no `=`)
     init?(base64URLEncoded string: String) {
         var base64 = string
             .replacingOccurrences(of: "-", with: "+")

@@ -1,6 +1,6 @@
 import XCTest
 
-/// アプリ本体の画面を操作するテストの土台。起動のたびに、前回のテストで保存したデータは消える
+/// The base for tests that operate the app's own screens. On every launch, data saved by the previous test is erased
 class AppUITestCase: XCTestCase {
     var app: XCUIApplication!
 
@@ -9,7 +9,7 @@ class AppUITestCase: XCTestCase {
         app = XCUIApplication()
     }
 
-    /// keepData: 前回の起動で保存したものを残す（保存されたかを確かめるため）
+    /// keepData: keep what was saved by the previous launch (to check that it was saved)
     func launch(_ capsulet: String, keepData: Bool = false, environment: [String: String] = [:]) {
         app.launchEnvironment = environment
         app.launchEnvironment["CAPSULET"] = capsulet
@@ -39,7 +39,7 @@ class AppUITestCase: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed, message, file: file, line: line)
     }
 
-    /// 行を左にスワイプして削除する（ボタンの名前は端末の言語による）
+    /// Swipe a row left to delete it (the button's name depends on the device language)
     func swipeToDelete(_ row: XCUIElement) {
         row.swipeLeft()
         let button = app.buttons.matching(NSPredicate(format: "label IN %@", ["Delete", "削除"])).firstMatch
@@ -48,7 +48,7 @@ class AppUITestCase: XCTestCase {
     }
 }
 
-/// ごはんくじ
+/// Gohan Kuji
 final class FortuneMealUITests: AppUITestCase {
     private func header(_ selected: Int, _ total: Int) -> XCUIElement {
         app.staticTexts["候補（\(selected) / \(total) 件を選択中）"]
@@ -104,7 +104,7 @@ final class FortuneMealUITests: AppUITestCase {
         app.buttons["追加"].tap()
         assertExists(element("meal-Yakitori"), "追加した候補が出ない")
         assertExists(header(9, 9), "件数が増えない")
-        // 起動し直しても残っている
+        // Still there after relaunching
         relaunch("fortuneMeal")
         assertExists(element("meal-Yakitori"), "追加した候補が保存されていない")
         swipeToDelete(element("meal-Yakitori"))
@@ -130,7 +130,7 @@ final class FortuneMealUITests: AppUITestCase {
         assertExists(header(1, 8), "保存したプリセットで選び直されない")
     }
 
-    /// 並び順は名前順（読みの五十音順）が既定。追加順に変えると、保存した順に並ぶ
+    /// The default order is by name (gojuon order of the readings). Switching to order of addition lists them in the order saved
     func testSortOrder() {
         launch("fortuneMeal")
         assertExists(element("meal-ラーメン"), "候補が出ない")
@@ -146,7 +146,7 @@ final class FortuneMealUITests: AppUITestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 15), .completed, "追加順にならない")
     }
 
-    /// お店を登録すると、結果に道案内のボタンが出る
+    /// Registering a shop shows a directions button in the result
     func testPlaceShowsDirectionsButtonAfterDraw() {
         launch("fortuneMeal")
         element("meal-info-カレー").tap()
@@ -164,7 +164,7 @@ final class FortuneMealUITests: AppUITestCase {
     }
 }
 
-/// 別のアプリへの引き継ぎ（データの書き出し・読み込み）の入口
+/// The entry point for carrying over to another app (exporting and importing data)
 final class DataTransferUITests: AppUITestCase {
     func testFortuneMealBackupMenuOffersExportAndImport() {
         launch("fortuneMeal")
@@ -178,7 +178,7 @@ final class DataTransferUITests: AppUITestCase {
         launch("keyboard")
         assertExists(app.buttons["定型文"], "キーボードの画面が出ない")
         let header = app.staticTexts["データの引き継ぎ"]
-        // 画面の下のほうにあるので、出るまでスクロールする
+        // It is near the bottom of the screen, so scroll until it appears
         for _ in 0..<6 where !(header.exists && header.isHittable) {
             app.swipeUp()
         }
@@ -188,21 +188,21 @@ final class DataTransferUITests: AppUITestCase {
     }
 }
 
-/// キーボードの設定・定型文・ログの画面
+/// The keyboard's settings, snippets, and log screen
 final class KeyboardSettingsUITests: AppUITestCase {
     func testSettingsAreSaved() {
         launch("keyboard")
         assertExists(app.buttons["左"], "広い画面での位置が出ない")
         app.buttons["左"].tap()
 
-        // 色と行削除フリックの感度の Picker は、iOS の版で選択肢の出方が変わり安定して操作できないので、
-        // 保存のしかたはユニットテスト（SharedKeyboardSettingsTests）で確かめる。画面に出ていることだけ見る
+        // The Pickers for the colors and the line-delete flick sensitivity show their choices differently depending on the iOS version and cannot be operated reliably,
+        // so how they are saved is checked in a unit test (SharedKeyboardSettingsTests). Here we only check that they appear on screen
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "キーボードの色")).firstMatch.exists)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "行削除フリックの感度")).firstMatch.exists)
 
         relaunch("keyboard")
         assertExists(app.buttons["左"], "設定の画面が出ない")
-        // 起動し直しても残っている
+        // Still there after relaunching
         XCTAssertTrue(app.buttons["左"].isSelected, "広い画面での位置が保存されていない")
     }
 
@@ -218,7 +218,7 @@ final class KeyboardSettingsUITests: AppUITestCase {
         let row = app.buttons["Hello snippet"]
         assertExists(row, "追加した定型文が出ない")
 
-        // 編集
+        // Edit
         row.tap()
         assertExists(app.textViews.firstMatch, "編集の入力欄が出ない")
         app.textViews.firstMatch.typeText(" again")
@@ -226,7 +226,7 @@ final class KeyboardSettingsUITests: AppUITestCase {
         let edited = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "again")).firstMatch
         assertExists(edited, "編集した定型文が出ない")
 
-        // 起動し直しても残っている（キーボードはここで保存したものを読む）
+        // Still there after relaunching (the keyboard reads what is saved here)
         relaunch("keyboard")
         app.buttons["定型文"].tap()
         assertExists(edited, "定型文が保存されていない")
@@ -250,7 +250,7 @@ final class KeyboardSettingsUITests: AppUITestCase {
         assertExists(text(containing: "テストの1行目"), "ログが出ない")
         assertExists(text(containing: "テストの警告"), "ログが出ない")
         app.buttons["消去"].firstMatch.tap()
-        // 確認は、アクションシートか（新しい iOS では）ポップオーバーで出る
+        // The confirmation appears as an action sheet or (on newer iOS) a popover
         let sheetButton = app.sheets.buttons["消去"]
         if sheetButton.waitForExistence(timeout: 3) {
             sheetButton.tap()
@@ -263,16 +263,16 @@ final class KeyboardSettingsUITests: AppUITestCase {
     }
 }
 
-/// ユーザー辞書（単語の登録）と、変換の学習を消す操作
+/// The user dictionary (registering words) and the operation to clear conversion learning
 final class UserDictionaryUITests: AppUITestCase {
-    /// 出るまで画面を上にスクロールする（設定の画面は縦に長い）
+    /// Scroll the screen up until it appears (the settings screen is tall)
     private func scrollTo(_ target: XCUIElement) {
         for _ in 0..<8 where !(target.exists && target.isHittable) {
             app.swipeUp()
         }
     }
 
-    /// 設定の画面から「単語の登録」を開く
+    /// Open "Register words" from the settings screen
     private func openDictionary() {
         let link = element("user-dictionary")
         // Rows below the fold are not in the accessibility tree yet, so scroll first and then wait
@@ -296,7 +296,7 @@ final class UserDictionaryUITests: AppUITestCase {
         text(containing: "登録した単語はありません")
     }
 
-    /// 入力欄の中身をすべて消して、新しく入れる
+    /// Erase everything in the text field and enter new text
     private func replaceText(_ field: XCUIElement, with newText: String) {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let current = (field.value as? String) ?? ""
@@ -318,7 +318,7 @@ final class UserDictionaryUITests: AppUITestCase {
         assertExists(emptyMessage(), "空のときの案内が出ない")
         element("user-dictionary-add").tap()
         assertExists(app.navigationBars["単語を追加"], "追加の画面が出ない")
-        // 何も入れていないときは保存できない
+        // It cannot be saved when nothing is entered
         XCTAssertFalse(element("user-dictionary-save").isEnabled)
         fill(word: "Sapporo", reading: "さっぽろ")
         XCTAssertTrue(element("user-dictionary-save").isEnabled)
@@ -327,7 +327,7 @@ final class UserDictionaryUITests: AppUITestCase {
         XCTAssertTrue(row(0).label.contains("Sapporo"), "単語が違う: \(row(0).label)")
         XCTAssertTrue(row(0).label.contains("さっぽろ"), "よみが違う: \(row(0).label)")
         assertGone(emptyMessage(), "空の案内が消えない")
-        // 起動し直しても残っている（キーボードはここで保存したものを読む）
+        // Still there after relaunching (the keyboard reads what is saved here)
         relaunch("keyboard")
         openDictionary()
         assertExists(row(0), "単語が保存されていない")
@@ -351,7 +351,7 @@ final class UserDictionaryUITests: AppUITestCase {
         let error = element("user-dictionary-error")
         assertExists(error, "読みの間違いが知らされない")
         XCTAssertTrue(error.label.contains("ひらがな"), "文言が違う: \(error.label)")
-        // 画面は開いたまま。入れ直すと、案内は消える
+        // The screen stays open. Entering it again makes the notice disappear
         XCTAssertTrue(app.navigationBars["単語を追加"].exists)
         app.buttons["キャンセル"].tap()
         assertExists(emptyMessage(), "キャンセルしても登録されてしまった")
@@ -384,7 +384,7 @@ final class UserDictionaryUITests: AppUITestCase {
         XCTAssertTrue(row(0).label.contains("Sapporo2"), "編集が反映されない: \(row(0).label)")
         XCTAssertTrue(row(1).label.contains("Hakodate"), "ほかの単語が変わった: \(row(1).label)")
         XCTAssertFalse(row(2).exists, "編集で単語が増えた")
-        // 起動し直しても残っている
+        // Still there after relaunching
         relaunch("keyboard")
         openDictionary()
         assertExists(row(0), "単語が保存されていない")
@@ -409,7 +409,7 @@ final class UserDictionaryUITests: AppUITestCase {
         swipeToDelete(row(0))
         assertGone(row(1), "削除できない")
         XCTAssertTrue(row(0).label.contains("Bravo"), "残る単語が違う: \(row(0).label)")
-        // 起動し直しても消えたまま
+        // Still gone after relaunching
         relaunch("keyboard")
         openDictionary()
         assertExists(row(0), "単語が出ない")
@@ -419,7 +419,7 @@ final class UserDictionaryUITests: AppUITestCase {
         assertExists(emptyMessage(), "全部消しても空の案内が出ない")
     }
 
-    // MARK: - 変換の学習を消す
+    // MARK: - Clearing conversion learning
 
     private func tapLearningReset() {
         let button = element("learning-reset")
@@ -449,7 +449,7 @@ final class UserDictionaryUITests: AppUITestCase {
         }
         assertGone(app.staticTexts["変換の学習を消しますか？"], "キャンセルで確認が閉じない")
         XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに頼んだことになっている")
-        // 起動し直しても、頼んだ印は書かれていない
+        // Even after relaunching, the request marker has not been written
         relaunch("keyboard")
         assertExists(app.navigationBars.firstMatch, "画面が出ない")
         scrollTo(element("learning-reset"))
@@ -464,19 +464,19 @@ final class UserDictionaryUITests: AppUITestCase {
         let status = element("learning-reset-status")
         assertExists(status, "頼んだあとの案内が出ない")
         XCTAssertTrue(status.label.contains("次にキーボードを開いたときに消えます"), "案内が違う: \(status.label)")
-        // 起動し直しても、頼んだ印が残っている（キーボードが次に出たときに読む）
+        // Even after relaunching, the request marker remains (the keyboard reads it the next time it appears)
         relaunch("keyboard")
         assertExists(app.navigationBars.firstMatch, "画面が出ない")
         scrollTo(element("learning-reset"))
         assertExists(element("learning-reset"), "「変換の学習を消す」が出ない")
         assertExists(element("learning-reset-status"), "頼んだ印が書かれていない")
-        // 登録した単語は消えない
+        // Registered words are not erased
         openDictionary()
         assertExists(row(0), "学習を消したら単語まで消えた")
     }
 }
 
-/// PR のたびに動かす、アプリ本体の画面の基本（スイート smoke）
+/// The basics of the app's own screens that run on every PR (suite smoke)
 final class AppSmokeUITests: AppUITestCase {
     func testFortuneMealDraws() {
         launch("fortuneMeal")

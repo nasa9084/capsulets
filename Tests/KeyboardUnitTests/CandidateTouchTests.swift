@@ -1,7 +1,7 @@
 import XCTest
 @testable import KeyboardTestHost
 
-/// 候補を押してから離すまでに一覧が変わったとき、どの候補を選ぶか
+/// Which candidate to select when the list changes between pressing and releasing a candidate
 final class CandidateTouchTests: XCTestCase {
     private func resolve(_ old: [String], _ index: Int, _ new: [String]) -> Int? {
         CandidateTouch.resolvePressedCandidate(oldItems: old, oldIndex: index, newItems: new)
@@ -25,7 +25,7 @@ final class CandidateTouchTests: XCTestCase {
         XCTAssertNil(resolve(["愛", "藍"], 1, ["相", "合"]))
     }
 
-    /// 同じ文字が 2 つあるとき: 同じ位置にあればそこ、なければ最初のもの
+    /// When there are two of the same text: the one at the same position if there, otherwise the first
     func testDuplicates() {
         XCTAssertEqual(resolve(["あ", "亜", "あ"], 2, ["亜", "あ", "あ"]), 2)
         XCTAssertEqual(resolve(["あ", "亜", "あ"], 2, ["あ", "亜"]), 0)

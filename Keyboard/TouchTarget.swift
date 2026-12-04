@@ -1,16 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// 押せる範囲を UIKit で受け持つ、透明なビュー（ボタンの見た目は SwiftUI で描き、その上に重ねて使う）。
+/// A transparent view that handles the pressable area with UIKit (the button's appearance is drawn with SwiftUI, and this is overlaid on top).
 ///
-/// 本物のキーボード拡張機能では、キーボードの上端から約 17pt の帯に触れても、SwiftUI のジェスチャー（Button を含む）が始まらない。
-/// タッチ自体は届いているので、この帯に置く押せるものは、これか CandidateStrip のように UIKit でタッチを受ける。
-/// くわしくは docs/keyboard-notes.md。extension-e2e のテストで確かめている
+/// In the real keyboard extension, touching the band about 17pt from the top of the keyboard does not start SwiftUI gestures (including Button).
+/// The touch itself arrives, so pressable things placed in this band should receive touches with UIKit, using this or something like CandidateStrip.
+/// See docs/keyboard-notes.md for details. Confirmed by the extension-e2e tests
 struct TouchTarget: UIViewRepresentable {
     let identifier: String
-    /// 読み上げる名前
+    /// The name read aloud
     let label: String
-    /// 指が触れている間 true（見た目を変えるため）
+    /// True while a finger is touching (to change the appearance)
     @Binding var isPressed: Bool
     let action: () -> Void
 
@@ -34,7 +34,7 @@ final class TouchTargetView: UIView {
     var action: () -> Void = {}
     var onPressedChange: (Bool) -> Void = { _ in }
 
-    /// 指を離したときに「範囲の中」とみなす、外側へのゆとり
+    /// Slack on the outside for treating a lift as "inside the area"
     private static let slop: CGFloat = 24
     private var tracking: UITouch?
 
@@ -61,7 +61,7 @@ final class TouchTargetView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // 前のタッチの終わりが届かなかったときも、次のタッチを受けられるようにする
+        // Make sure the next touch can be received even if the end of the previous touch never arrived
         if let tracking, tracking.phase == .ended || tracking.phase == .cancelled {
             finish()
         }
@@ -91,7 +91,7 @@ final class TouchTargetView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // 画面から外れたときは、タッチの終わりが届かないことがあるので、記録だけ捨てる（画面はもうないので見た目は戻さない）
+        // When removed from the screen, the end of a touch may never arrive, so discard only the record (the screen is gone, so do not restore the appearance)
         if window == nil {
             tracking = nil
         }

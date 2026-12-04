@@ -1,14 +1,14 @@
 import Foundation
 
-/// ごはんくじのデータ（候補・プリセット・並び順）を 1 つの JSON ファイルにする。
-/// 中身の形は、旧アプリからの移行（capsulets://import/fortuneMeal）と同じ FortuneMealStore.Export
+/// Turn the Gohan Kuji data (candidates, presets, sort order) into a single JSON file.
+/// The shape of the content is the same as the migration from the old app (capsulets://import/fortuneMeal), FortuneMealStore.Export
 enum FortuneMealBackup {
     static let currentVersion = 1
-    /// 読み込むファイルの大きさの上限
+    /// Maximum size of a file to import
     static let maxFileSize = 5 * 1024 * 1024
     static let maxMeals = 5000
     static let maxPresets = 500
-    /// 名前・お店・メモ 1 つあたりの文字数の上限
+    /// Maximum number of characters per name, shop, or memo
     static let maxTextLength = 10000
 
     static func fileData(meals: [Meal], presets: [Preset], sortOrder: String?) throws -> Data {
@@ -16,8 +16,8 @@ enum FortuneMealBackup {
         return try BackupFile.encoder().encode(export)
     }
 
-    /// 読み込んだファイルを確かめて、保存してよい形にする。
-    /// ファイルは外（クラウドなど）に置かれるので、壊れたり書き換えられたりしていても、おかしな値を保存しないようにする
+    /// Validate the imported file and turn it into a form that is safe to save.
+    /// Files are kept outside (in the cloud, for example), so even if one is corrupted or tampered with, do not save strange values
     static func decode(_ data: Data) throws -> FortuneMealStore.Export {
         let notBackup = BackupFile.ReadError.notBackup("ごはんくじ")
         guard let export = try? FortuneMealStore.decodeExport(data), export.version >= 1 else { throw notBackup }
@@ -28,7 +28,7 @@ enum FortuneMealBackup {
         guard export.meals.allSatisfy({ isShort($0.name) && isShort($0.place) && isShort($0.memo) }),
               export.presets.allSatisfy({ isShort($0.name) && $0.mealIDs.count <= maxMeals })
         else { throw notBackup }
-        // 同じ ID の候補が 2 つあると、画面で正しく扱えない
+        // If two candidates have the same ID, the screen cannot handle them correctly
         let mealIDs = Set(export.meals.map(\.id))
         guard mealIDs.count == export.meals.count, Set(export.presets.map(\.id)).count == export.presets.count else {
             throw notBackup
@@ -36,20 +36,20 @@ enum FortuneMealBackup {
 
         var result = export
         result.version = currentVersion
-        // ない候補を指しているプリセットの項目は外す
+        // Drop preset entries that point to candidates that do not exist
         result.presets = export.presets.map { preset in
             var preset = preset
             preset.mealIDs = preset.mealIDs.intersection(mealIDs)
             return preset
         }
-        // 知らない並び順は読み込まない（今の並び順のままにする）
+        // Do not import an unknown sort order (keep the current sort order)
         if let sortOrder = export.sortOrder, SortOrder(rawValue: sortOrder) == nil {
             result.sortOrder = nil
         }
         return result
     }
 
-    /// 読み込む前の確認に出す説明
+    /// The description shown in the confirmation before importing
     static func summary(_ export: FortuneMealStore.Export) -> String {
         "候補\(export.meals.count)件、プリセット\(export.presets.count)件"
     }

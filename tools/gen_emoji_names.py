@@ -1,7 +1,7 @@
-"""絵文字の名前の表（Keyboard/EmojiNameData.swift）を作る。
+"""Generate the emoji name table (Keyboard/EmojiNameData.swift).
 
-npm の emojibase-data から、Slack（iamcal）と GitHub の名前（:thinking_face: の中身）を取り出す。
-肌の色の違いは含めない。リポジトリのルートで実行する:
+Extracts the Slack (iamcal) and GitHub names (the part inside :thinking_face:) from npm's emojibase-data.
+Skin tone variants are not included. Run from the repository root:
     npm pack emojibase-data && tar xzf emojibase-data-*.tgz
     python3 tools/gen_emoji_names.py package/en
 """
@@ -19,7 +19,7 @@ for entry in emojis:
         names = source.get(entry["hexcode"], [])
         for name in [names] if isinstance(names, str) else names:
             assert " " not in name and '"' not in name and "\\" not in name, name
-            if name not in seen:  # 同じ名前が別の絵文字に付いていたら、先に出たほうを使う
+            if name not in seen:  # If the same name is attached to different emoji, use the one that appeared first
                 seen.add(name)
                 lines.append(f"{name} {entry['emoji']}")
 

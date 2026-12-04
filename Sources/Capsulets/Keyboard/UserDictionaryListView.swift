@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// ユーザー辞書（登録した単語）の一覧・追加・編集・削除
+/// List, add, edit, and delete user dictionary words (registered words)
 struct UserDictionaryListView: View {
     @State private var entries = UserDictionaryStore.load()
-    /// 編集中の単語（新しく足すときは空の単語）
+    /// The word being edited (an empty word when adding a new one)
     @State private var editing: EditTarget?
 
     private struct EditTarget: Identifiable {
         let id = UUID()
-        /// 編集する単語。新しく足すときは nil
+        /// The word to edit. nil when adding a new one
         let entry: UserDictionaryEntry?
     }
 
@@ -66,9 +66,9 @@ struct UserDictionaryListView: View {
     }
 }
 
-/// 単語とよみを入れる画面
+/// The screen to enter a word and its reading
 struct UserDictionaryEditor: View {
-    /// 編集する単語。新しく足すときは nil
+    /// The word to edit. nil when adding a new one
     let entry: UserDictionaryEntry?
     let existing: [UserDictionaryEntry]
     let onSave: (UserDictionaryEntry) -> Void

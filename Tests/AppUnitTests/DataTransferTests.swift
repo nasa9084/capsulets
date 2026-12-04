@@ -1,7 +1,7 @@
 import XCTest
 @testable import AppTestHost
 
-/// 別のアプリへデータを引き継ぐためのファイル（ごはんくじ・キーボード）
+/// Files for carrying data over to another app (Gohan Kuji and the keyboard)
 enum ReadErrorKind: Equatable {
     case tooLarge, notBackup, newerVersion, other
 
@@ -60,7 +60,7 @@ final class FortuneMealBackupTests: XCTestCase {
         assertReadError(.notBackup, try FortuneMealBackup.decode(data(export(meals: many))), "候補が多すぎる")
         let presets = (0...FortuneMealBackup.maxPresets).map { Preset(name: "\($0)", mealIDs: []) }
         assertReadError(.notBackup, try FortuneMealBackup.decode(data(export(meals: [], presets: presets))), "プリセットが多すぎる")
-        // ちょうど上限なら読める
+        // Exactly at the limit can be read
         let limit = (0..<FortuneMealBackup.maxMeals).map { Meal(name: "\($0)") }
         XCTAssertEqual(try FortuneMealBackup.decode(data(export(meals: limit))).meals.count, FortuneMealBackup.maxMeals)
     }
@@ -138,19 +138,19 @@ final class KeyboardBackupTests: XCTestCase {
     func testWrongKindIsNotBackup() {
         assertReadError(.notBackup, try decode(backup(kind: "fortuneMeal")))
         assertReadError(.notBackup, try KeyboardBackup.decode(Data("{}".utf8)))
-        // ごはんくじのファイルを間違えて選んだとき
+        // When the Gohan Kuji file is chosen by mistake
         let meal = try? FortuneMealBackup.fileData(meals: [Meal(name: "a")], presets: [], sortOrder: nil)
         assertReadError(.notBackup, try KeyboardBackup.decode(meal ?? Data()))
     }
 
     func testVersion() {
         assertReadError(.notBackup, try decode(backup(version: 0)))
-        // 書き出す版は 2（ユーザー辞書を入れた版）。それより新しい版（3 以上）は読まない
+        // The version written is 2 (the version with the user dictionary). Newer versions (3 and above) are not read
         XCTAssertEqual(KeyboardBackup.currentVersion, 2)
         assertReadError(.newerVersion, try decode(backup(version: KeyboardBackup.currentVersion + 1)))
         assertReadError(.newerVersion, try decode(backup(version: 3)))
         assertReadError(.newerVersion, try decode(backup(version: 99)))
-        // 版 1・版 2 は読める。読んだあとは今の版になる
+        // Versions 1 and 2 can be read. After reading, it becomes the current version
         XCTAssertEqual(try decode(backup(version: 1)).version, KeyboardBackup.currentVersion)
         XCTAssertEqual(try decode(backup(version: 2)).version, KeyboardBackup.currentVersion)
     }
@@ -160,9 +160,9 @@ final class KeyboardBackupTests: XCTestCase {
         XCTAssertEqual(object["version"] as? Int, 2)
     }
 
-    // MARK: - ユーザー辞書
+    // MARK: - User dictionary
 
-    /// 版 1 のファイル（単語の欄がない）
+    /// A version 1 file (no words field)
     private let version1File = """
     {"kind":"keyboard","version":1,"exportedAt":1768003200,"snippets":["おはよう"],
      "settings":{"accentColor":"34C759","wideAlignment":"leading","deleteFlickDistance":48}}
@@ -176,7 +176,7 @@ final class KeyboardBackupTests: XCTestCase {
         XCTAssertEqual(read.newWordCount(existing: []), 0)
     }
 
-    /// 版 1 のファイルを読み込んでも、今の単語は消えない
+    /// Importing a version 1 file does not erase the current words
     func testApplyingVersion1FileKeepsExistingWords() throws {
         let words = [UserDictionaryEntry(word: "札幌", reading: "さっぽろ")]
         UserDictionaryStore.save(words)
@@ -195,10 +195,10 @@ final class KeyboardBackupTests: XCTestCase {
         XCTAssertEqual(read.userDictionary, [
             .init(word: "札幌市東区", reading: "さっぽろしひがしく"), .init(word: "ラーメン", reading: "らーめん"),
         ])
-        // ID は書き出さない
+        // IDs are not exported
         let json = try XCTUnwrap(String(data: file, encoding: .utf8))
         XCTAssertFalse(json.contains("\"id\""), "単語に ID を入れない")
-        // 別の端末（空の状態）に読み込む
+        // Import into another device (an empty state)
         UserDictionaryStore.save([])
         XCTAssertEqual(read.newWordCount(existing: []), 2)
         read.apply()
@@ -215,7 +215,7 @@ final class KeyboardBackupTests: XCTestCase {
         read.apply()
         XCTAssertEqual(UserDictionaryStore.load().map(\.word), ["札幌", "函館"])
         XCTAssertEqual(UserDictionaryStore.load().first, existing)
-        // 2 回読み込んでも増えない
+        // Importing twice does not add more
         read.apply()
         XCTAssertEqual(UserDictionaryStore.load().map(\.word), ["札幌", "函館"])
         XCTAssertEqual(read.newWordCount(existing: UserDictionaryStore.load()), 0)
@@ -276,7 +276,7 @@ final class KeyboardBackupTests: XCTestCase {
         let incoming = backup(snippets: ["b", "c", "c", "d"])
         let merged = incoming.mergedSnippets(into: existing)
         XCTAssertEqual(merged.map(\.text), ["a", "b", "c", "d"])
-        // 今の定型文は ID もそのまま
+        // The current snippets keep their IDs as they are
         XCTAssertEqual(Array(merged.prefix(2)), existing)
         XCTAssertEqual(incoming.newSnippetCount(existing: existing), 2)
         XCTAssertEqual(backup(snippets: ["a"]).newSnippetCount(existing: existing), 0)
@@ -291,7 +291,7 @@ final class KeyboardBackupTests: XCTestCase {
         XCTAssertEqual(KeyboardSettings.deleteFlickDistance, 48)
     }
 
-    /// 読み込まなかった（値がおかしかった）設定は、今の設定のまま
+    /// Settings that were not imported (because the values were abnormal) stay as the current settings
     func testApplyKeepsCurrentSettingsForDroppedValues() throws {
         KeyboardSettings.accentColor = "FF9500"
         KeyboardSettings.wideAlignment = .trailing

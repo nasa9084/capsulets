@@ -1,7 +1,7 @@
 import Foundation
 
-/// キーボードの動きの記録。キーボード拡張機能が書き、アプリの「キーボードのログ」で読む。
-/// App Group のファイルに置くので、キーボード側はフルアクセスがオンのときだけ書ける
+/// A record of what the keyboard did. The keyboard extension writes it, and the app's "Keyboard log" reads it.
+/// It lives in a file in the App Group, so the keyboard side can write only when Full Access is on
 enum KeyboardLog {
     struct Entry: Identifiable {
         let id = UUID()
@@ -25,7 +25,7 @@ enum KeyboardLog {
         return formatter
     }()
 
-    /// 1 行書き足す。時刻とメモリ使用量を先頭に付ける
+    /// Append one line. Time and memory usage are added at the front
     static func add(_ message: String) {
         let line = "\(formatter.string(from: Date())) [\(memoryText())] \(message)"
         queue.async {
@@ -41,30 +41,30 @@ enum KeyboardLog {
         }
     }
 
-    /// 書きかけのログを書き終えるまで待つ（キーボードを終了する前に使う）
+    /// Wait until the log being written finishes (use before terminating the keyboard)
     static func flush() {
         queue.sync {}
     }
 
-    // MARK: - プロセスが表示中に止められたかの記録
+    // MARK: - Record of whether the process was killed while displayed
     //
-    // iOS は、キーボードを表示している間に古い画面（コントローラー）を残したまま新しい画面を作るので、
-    // 「前の画面が終わったか」では、同じプロセスの中でも止められたように見えてしまう（以前の版の誤報）。
-    // そこで、キーボードを表示している間だけ「このプロセスが表示中」という印を書き、すべて閉じたら消す。
-    // 新しいプロセスが起動したときに、ほかのプロセスの印が残っていたら、そのプロセスは表示中に終わった（止められた）。
-    // 閉じたあとに iOS がプロセスを終わらせるのはふつうのことなので、それは知らせない
+    // While the keyboard is shown, iOS creates a new screen while leaving the old one (controller) in place,
+    // so judging by "did the previous screen end" makes it look as if even a process was killed within the same process (a false alarm in an earlier version).
+    // So write a "this process is displayed" marker only while the keyboard is shown, and erase it once all are closed.
+    // If, when a new process starts, another process's marker is left, that process ended while displayed (was killed).
+    // iOS ending a process after closing is normal, so that is not reported
 
-    /// このプロセスの印（プロセスごとに変わる）
+    /// This process's marker (differs per process)
     private static let processToken = "\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString.prefix(8))"
     private static let visibleKey = "keyboard.log.visibleProcess"
     private static var processChecked = false
 
-    /// キーボードを読み込んだときに呼ぶ。このプロセスで初めてなら、前のプロセスが表示中に終わっていないかを見る
+    /// Call when the keyboard is loaded. If this is the first in this process, check whether the previous process ended while displayed
     static func sessionStarted() {
         guard !processChecked else { return }
         processChecked = true
         let defaults = AppGroup.defaults
-        // 以前の版の印は使わない
+        // Do not use markers from earlier versions
         defaults.removeObject(forKey: sessionKey)
         add("新しいプロセスで起動")
         if let previous = defaults.string(forKey: visibleKey), previous != processToken {
@@ -73,18 +73,18 @@ enum KeyboardLog {
         defaults.removeObject(forKey: visibleKey)
     }
 
-    /// キーボードを表示したときに呼ぶ
+    /// Call when the keyboard is shown
     static func keyboardShown() {
         AppGroup.defaults.set(processToken, forKey: visibleKey)
     }
 
-    /// キーボードを閉じたとき・終了するときに呼ぶ。表示中のキーボードがなくなったら、印を消す
+    /// Call when the keyboard is closed or terminated. When no keyboard is displayed anymore, erase the marker
     static func sessionEnded(visibleCount: Int = 0) {
         guard visibleCount == 0 else { return }
         AppGroup.defaults.removeObject(forKey: visibleKey)
     }
 
-    /// 新しい順
+    /// Newest first
     static func load() -> [Entry] {
         guard let url = fileURL, let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").reversed().map { Entry(line: String($0)) }
@@ -102,7 +102,7 @@ enum KeyboardLog {
         }
     }
 
-    /// 今のメモリ使用量（MB）。キーボード拡張機能は数十 MB を超えると iOS に止められる
+    /// Current memory usage (MB). iOS kills a keyboard extension once it exceeds a few tens of MB
     static func memoryText() -> String {
         guard let mb = memoryMB() else { return "?MB" }
         return String(format: "%.0fMB", mb)

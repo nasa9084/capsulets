@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// 候補の欄（キーの上の 1 行）。タッチの扱いは UIKit で行う。
+/// The candidate strip (the single row above the keys). Touches are handled with UIKit.
 ///
-/// SwiftUI のジェスチャーで作っていたときは、本物のキーボード拡張機能の中でだけ、欄の上半分（キーボードの上端から約 17pt）を
-/// 押しても反応しなかった。タッチ自体はこの拡張機能の画面（UIKit のビュー）まで届いていて、取り消されてもいないのに、
-/// SwiftUI のジェスチャーが始まらなかった（テスト用のふつうのアプリの中では起きない）。
-/// UIKit のビューで直接タッチを受ければ、届いたタッチはすべて扱える。
+/// When this was built with SwiftUI gestures, only inside the real keyboard extension, pressing the upper half of the strip (about 17pt from the top of the keyboard)
+/// did not respond. The touch itself reached this extension's screen (a UIKit view) and was not cancelled,
+/// yet the SwiftUI gesture never began (this does not happen in an ordinary test app).
+/// Receiving touches directly in a UIKit view lets us handle every touch that arrives.
 struct CandidateStrip: UIViewRepresentable {
-    /// 出す候補（クリップボードのボタンを出すときは空）
+    /// The candidates to show (empty when the clipboard button is shown)
     let items: [String]
     let showsClipboard: Bool
     let accent: Color
@@ -32,15 +32,15 @@ final class CandidateStripView: UIView, UIScrollViewDelegate {
     var onClipboard: () -> Void = {}
     var accent: UIColor = .systemBlue
 
-    /// クリップボードのボタンの番号
+    /// Index of the clipboard button
     static let clipboardIndex = -1
-    /// 指が横にこれより動いたら、タップではなく横スクロールとみなす
+    /// If the finger moves sideways more than this, treat it as a horizontal scroll rather than a tap
     static let tapTolerance: CGFloat = 14
-    /// 縦の動きは、スクロールではないので大目に見る（欄の高さくらいまで）。指は押すときに縦にずれやすい
+    /// Be lenient about vertical movement, since it is not scrolling (up to about the strip's height). Fingers tend to drift vertically when pressing
     static let verticalTolerance: CGFloat = 34
-    /// 欄の背景。iOS が描くパネルが透けて見える、目では分からない薄さの灰色。
-    /// シミュレータではほぼ透明（0.001）でもタッチは届いたが、実機のキーボードでは透明な所のタッチが届かないという報告があるので、
-    /// 念のため、届くとされる濃さ（0.01）より少し濃くしておく
+    /// The strip's background. A gray so faint it is invisible to the eye, letting the panel iOS draws show through.
+    /// In the simulator, touches arrived even at near-transparent (0.001), but there are reports that touches on transparent areas do not arrive on real keyboards,
+    /// so to be safe it is slightly denser than the level reported to work (0.01)
     static let touchableBackground = UIColor(white: 0.5, alpha: 0.02)
 
     private let scrollView = UIScrollView()
@@ -55,9 +55,9 @@ final class CandidateStripView: UIView, UIScrollViewDelegate {
         scrollView.showsVerticalScrollIndicator = false
         scrollView.alwaysBounceVertical = false
         scrollView.alwaysBounceHorizontal = false
-        // 触れたらすぐに候補に色を付ける（既定では、スクロールかどうか見分けるために少し待ってから届く）
+        // Color the candidate as soon as it is touched (by default, delivery is delayed a little to tell whether it is a scroll)
         scrollView.delaysContentTouches = false
-        // 指が横に動いてスクロールが始まったら、候補へのタッチは取り消す（スクロールでは選ばない）
+        // If the finger moves sideways and scrolling begins, cancel the touch on the candidate (scrolling does not select)
         scrollView.canCancelContentTouches = true
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.delegate = self
@@ -80,12 +80,12 @@ final class CandidateStripView: UIView, UIScrollViewDelegate {
         setNeedsLayout()
         layoutIfNeeded()
         if firstChanged {
-            // 候補が変わったら先頭に戻す
+            // When the candidates change, go back to the start
             scrollView.setContentOffset(.zero, animated: false)
         }
     }
 
-    /// タッチが始まったときの一覧（離すまでに一覧が入れ替わっても、同じ候補を選ぶため）
+    /// The list at the time the touch began (so that the same candidate is selected even if the list is replaced before release)
     var currentItems: [String] { showsClipboard ? [] : items }
     var isShowingClipboard: Bool { showsClipboard }
 
@@ -103,11 +103,11 @@ final class CandidateStripView: UIView, UIScrollViewDelegate {
     }
 }
 
-/// 候補を並べ、タッチを受ける中身。指を置いた候補を覚え、ほとんど動かずに離したら選ぶ
+/// The content that lays out the candidates and receives touches. It remembers the candidate the finger landed on, and selects it if released with almost no movement
 final class CandidateStripContent: UIView {
     weak var strip: CandidateStripView?
 
-    /// 候補 1 つ分。読み上げ（テストも使う）は文字の部分だけを 1 つの要素にする
+    /// One candidate. For accessibility (which tests also use), only the text part is exposed as a single element
     private final class Cell {
         let index: Int
         let label = UILabel()
@@ -142,7 +142,7 @@ final class CandidateStripContent: UIView {
 
     private var cells: [Cell] = []
 
-    /// 画面から外れたときは、タッチの終わりが届かないことがあるので、記録を捨てる
+    /// When removed from the screen, the end of a touch may never arrive, so discard the record
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window == nil {
@@ -166,7 +166,7 @@ final class CandidateStripContent: UIView {
     }
 
     func reload(items: [String], showsClipboard: Bool) {
-        // 押している途中で一覧が変わっても、タッチの記録（trace）はそのまま残す
+        // Keep the touch record (trace) as is even if the list changes mid-press
         for cell in cells {
             cell.label.removeFromSuperview()
             cell.icon?.removeFromSuperview()
@@ -187,7 +187,7 @@ final class CandidateStripContent: UIView {
         pressed = nil
     }
 
-    /// 並べ直して、全体の幅を返す
+    /// Lay out again and return the total width
     func layout(height: CGFloat) -> CGFloat {
         var x = Self.edgePadding
         for cell in cells {
@@ -214,8 +214,8 @@ final class CandidateStripContent: UIView {
         return x + Self.edgePadding
     }
 
-    /// 欄に見えている候補だけを読み上げ（とテスト）の対象にする（SwiftUI で作っていたときと同じ）。
-    /// 欄の外にはみ出している候補は、スクロールして見えるようになってから対象になる
+    /// Make only the candidates visible in the strip targets of accessibility (and tests) (same as when this was built with SwiftUI).
+    /// Candidates overflowing the strip become targets after they are scrolled into view
     func updateAccessibility(visible: CGRect) {
         for cell in cells {
             let isVisible = cell.frame.minX >= visible.minX - 0.5 && cell.frame.maxX <= visible.maxX + 0.5
@@ -225,7 +225,7 @@ final class CandidateStripContent: UIView {
         }
     }
 
-    // MARK: - 押している候補の色
+    // MARK: - Color of the pressed candidate
 
     private var pressed: Int? {
         didSet {
@@ -240,18 +240,18 @@ final class CandidateStripContent: UIView {
         }
     }
 
-    // MARK: - タッチ
+    // MARK: - Touch
 
-    /// 1 回のタッチの記録。候補の文字はここで覚えるだけで、ログには書かない（書くのは何番目かだけ）
+    /// The record of one touch. The candidate's text is only remembered here and never written to the log (only its index is)
     private struct Trace {
         var touch: UITouch
         var startTime: TimeInterval
         var delay: TimeInterval
         var start: CGPoint
-        /// 欄の中の位置（スクロールに左右されない。ログ用）
+        /// Position within the strip (unaffected by scrolling; for the log)
         var startInStrip: CGPoint
         var maxMoved: CGFloat = 0
-        /// 横・縦それぞれに動いた最大の距離（タップかどうかを決める）
+        /// The maximum distance moved horizontally and vertically (decides whether it is a tap)
         var maxDX: CGFloat = 0
         var maxDY: CGFloat = 0
 
@@ -271,13 +271,13 @@ final class CandidateStripContent: UIView {
     private var trace: Trace?
 
     private func cellIndex(at point: CGPoint) -> Int? {
-        // 上下は欄の高さいっぱいまで押せる
+        // Vertically, it can be pressed across the full height of the strip
         cells.first { $0.frame.minX <= point.x && point.x < $0.frame.maxX }?.index
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // 前のタッチの終わり（離した・取り消された）が届かなかったときに、記録が残ったままになって、
-        // それ以降のタッチをすべて無視することがないようにする（指がもう離れていれば、記録を捨てる）
+        // If the end of the previous touch (release or cancel) never arrived, the record could stay behind
+        // and cause every later touch to be ignored, so prevent that (if the finger is already up, discard the record)
         if let current = trace, current.touch.phase == .ended || current.touch.phase == .cancelled
             || current.touch.view !== self {
             KeyboardLog.add("候補の欄: 前のタッチの終わりが届いていなかったので、記録を捨てた")
@@ -350,7 +350,7 @@ final class CandidateStripContent: UIView {
         )
     }
 
-    /// 1 回のタッチを 1 行で書く。候補の文字は書かず、何番目かだけを書く
+    /// Write one touch on one line. The candidate's text is not written, only its index
     private func log(_ trace: Trace, duration: TimeInterval, listChanged: Bool, outcome: String) {
         let target: String
         if let index = trace.index {

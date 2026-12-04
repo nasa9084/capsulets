@@ -1,7 +1,7 @@
 import XCTest
 @testable import AppTestHost
 
-/// ユーザー辞書の読み・単語の確かめ方
+/// How readings and words in the user dictionary are validated
 final class UserDictionaryValidationTests: XCTestCase {
     private func validate(
         _ word: String, _ reading: String, existing: [UserDictionaryEntry] = [], editingID: UUID? = nil
@@ -35,35 +35,35 @@ final class UserDictionaryValidationTests: XCTestCase {
         }
     }
 
-    // MARK: - 読み
+    // MARK: - Readings
 
     func testHiraganaReadingPasses() {
         assertPasses("札幌市東区", "さっぽろしひがしく", reading: "さっぽろしひがしく")
         assertPasses("ゔ", "ゔ", reading: "ゔ")
-        // ひらがなの範囲の端（ぁ と ゖ）
+        // The ends of the hiragana range (ぁ and ゖ)
         assertPasses("a", "ぁ", reading: "ぁ")
     }
 
     func testKatakanaReadingIsConvertedToHiragana() {
         assertPasses("札幌", "サッポロ", reading: "さっぽろ")
         assertPasses("ゔぁ", "ヴァ", reading: "ゔぁ")
-        // ひらがなとカタカナが混ざっていても、全部ひらがなになる
+        // Even if hiragana and katakana are mixed, everything becomes hiragana
         assertPasses("x", "さッぽロ", reading: "さっぽろ")
         XCTAssertEqual(UserDictionary.normalizedReading("ァヶ"), "ぁゖ")
     }
 
     func testHalfWidthKatakanaIsConvertedToHiragana() {
         assertPasses("札幌", "ｻｯﾎﾟﾛ", reading: "さっぽろ")
-        // 濁点つきの半角カナも 1 文字になる
+        // Half-width katakana with a voiced mark also becomes one character
         XCTAssertEqual(UserDictionary.normalizedReading("ﾊﾞ"), "ば")
     }
 
     func testProlongedSoundMarkIsAllowed() {
         assertPasses("ラーメン", "らーめん", reading: "らーめん")
         assertPasses("ラーメン", "ラーメン", reading: "らーめん")
-        // 半角の長音（ｰ）は全角の「ー」になる
+        // The half-width long vowel mark (ｰ) becomes the full-width "ー"
         assertPasses("ラーメン", "ﾗｰﾒﾝ", reading: "らーめん")
-        // 「ー」だけでもよみとしては通る（決まりに反しない）
+        // "ー" alone is still accepted as a reading (it does not violate the rules)
         assertPasses("伸ばす", "ー", reading: "ー")
     }
 
@@ -86,7 +86,7 @@ final class UserDictionaryValidationTests: XCTestCase {
     func testSurroundingWhitespaceIsTrimmed() {
         assertPasses("  札幌  ", "  さっぽろ  ", word: "札幌", reading: "さっぽろ")
         assertPasses("\n札幌\n", "\tさっぽろ\n", word: "札幌", reading: "さっぽろ")
-        // 全角の空白も取る
+        // Full-width spaces are trimmed too
         assertPasses("　札幌　", "　さっぽろ　", word: "札幌", reading: "さっぽろ")
         XCTAssertEqual(UserDictionary.normalizedWord(" a b "), "a b", "間の空白は残す")
     }
@@ -95,16 +95,16 @@ final class UserDictionaryValidationTests: XCTestCase {
         let fits = String(repeating: "あ", count: UserDictionary.maxReadingLength)
         assertPasses("x", fits, reading: fits)
         assertFails(.readingTooLong, "x", fits + "あ")
-        // カタカナは直したあとの長さで見る
+        // Katakana is measured by its length after conversion
         assertFails(.readingTooLong, "x", String(repeating: "ア", count: UserDictionary.maxReadingLength + 1))
     }
 
-    // MARK: - 単語
+    // MARK: - Words
 
     func testEmptyWordIsRejected() {
         assertFails(.emptyWord, "", "あ")
         assertFails(.emptyWord, "  \n ", "あ")
-        // 単語もよみも空なら、先に単語を言う
+        // If both the word and the reading are empty, report the word first
         assertFails(.emptyWord, "", "")
     }
 
@@ -118,7 +118,7 @@ final class UserDictionaryValidationTests: XCTestCase {
         assertFails(.wordHasLineBreak, "札幌\n東区", "あ")
         assertFails(.wordHasLineBreak, "札幌\r\n東区", "あ")
         assertFails(.wordHasLineBreak, "札幌\t東区", "あ")
-        // 前後の改行は取るだけ
+        // Surrounding newlines are just trimmed
         assertPasses("札幌\n", "あ", word: "札幌", reading: "あ")
     }
 
@@ -126,14 +126,14 @@ final class UserDictionaryValidationTests: XCTestCase {
         assertPasses("Hello, 世界! 😀", "はろー", word: "Hello, 世界! 😀", reading: "はろー")
     }
 
-    // MARK: - 重複・数
+    // MARK: - Duplicates and count
 
     func testDuplicateIsRejected() {
         let existing = [UserDictionaryEntry(word: "札幌", reading: "さっぽろ")]
         assertFails(.duplicate, "札幌", "さっぽろ", existing: existing)
-        // 整えたあとで同じなら重複
+        // Duplicate if equal after normalization
         assertFails(.duplicate, " 札幌 ", "サッポロ", existing: existing)
-        // 表記かよみのどちらかが違えば別の単語
+        // If either the written form or the reading differs, it is a different word
         XCTAssertNoThrow(try validate("札幌", "さつほろ").get(), "空の一覧")
         if case .failure(let error) = validate("札幌市", "さっぽろ", existing: existing) { XCTFail("\(error)") }
         if case .failure(let error) = validate("札幌", "さっぽろし", existing: existing) { XCTFail("\(error)") }
@@ -142,16 +142,16 @@ final class UserDictionaryValidationTests: XCTestCase {
     func testEditingDoesNotCountItselfAsDuplicate() throws {
         let a = UserDictionaryEntry(word: "札幌", reading: "さっぽろ")
         let b = UserDictionaryEntry(word: "函館", reading: "はこだて")
-        // 自分と同じ内容のまま保存できる。ID は変わらない
+        // It can be saved with the same content as itself. The ID does not change
         let same = try validate("札幌", "さっぽろ", existing: [a, b], editingID: a.id).get()
         XCTAssertEqual(same.id, a.id)
-        // 読みだけ直す
+        // Fix only the reading
         let changed = validate("札幌", "サッポロ市", existing: [a, b], editingID: a.id)
         if case .success = changed { XCTFail("「市」は漢字なので通らない") }
         let fixed = try validate("札幌", "さっぽろし", existing: [a, b], editingID: a.id).get()
         XCTAssertEqual(fixed.id, a.id)
         XCTAssertEqual(fixed.reading, "さっぽろし")
-        // ほかの語と同じ内容にはできない
+        // It cannot be made the same as another word
         assertFails(.duplicate, "函館", "はこだて", existing: [a, b], editingID: a.id)
     }
 
@@ -164,9 +164,9 @@ final class UserDictionaryValidationTests: XCTestCase {
     func testLimitOnNumberOfEntries() throws {
         let full = (0..<UserDictionary.maxEntries).map { UserDictionaryEntry(word: "w\($0)", reading: "あ") }
         assertFails(.tooMany, "新しい", "あ", existing: full)
-        // 1 語足りないなら足せる
+        // If one slot is left, one can be added
         XCTAssertNoThrow(try validate("新しい", "あ", existing: Array(full.dropLast())).get())
-        // いっぱいでも、今ある語の編集はできる
+        // Even when full, an existing word can be edited
         XCTAssertNoThrow(try validate("直した", "あ", existing: full, editingID: full[0].id).get())
     }
 
@@ -190,7 +190,7 @@ final class UserDictionaryValidationTests: XCTestCase {
     }
 }
 
-/// ユーザー辞書の保存と読み込み
+/// Saving and loading the user dictionary
 final class UserDictionaryStoreTests: XCTestCase {
     override func setUp() {
         UserDictionaryStore.save([])
@@ -212,7 +212,7 @@ final class UserDictionaryStoreTests: XCTestCase {
             UserDictionaryEntry(word: "Hello, 世界", reading: "はろー"),
         ]
         UserDictionaryStore.save(entries)
-        // ID も、並びも、そのまま戻る
+        // The IDs and the order come back as they were
         XCTAssertEqual(UserDictionaryStore.load(), entries)
         XCTAssertEqual(UserDictionaryStore.load().map(\.id), entries.map(\.id))
     }
@@ -269,9 +269,9 @@ final class UserDictionaryStoreTests: XCTestCase {
             UserDictionaryEntry(word: "よみが英字", reading: "abc"),
             UserDictionaryEntry(word: "よみが空", reading: " "),
             UserDictionaryEntry(word: "改行\nあり", reading: "あ"),
-            // 保存のあとでカタカナの読みが入っていても、ひらがなに直して読む
+            // Even if a katakana reading is in the saved data, read it converted to hiragana
             UserDictionaryEntry(word: "ラーメン", reading: "ラーメン"),
-            // 直したあとで同じになるものは重複
+            // Those that become equal after conversion are duplicates
             UserDictionaryEntry(word: "ラーメン", reading: "らーめん"),
             UserDictionaryEntry(word: "良い", reading: "よい"),
         ]

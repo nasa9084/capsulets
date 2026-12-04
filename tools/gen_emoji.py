@@ -1,14 +1,14 @@
-"""絵文字の一覧（Keyboard/EmojiData.swift）を作る。
+"""Generate the emoji list (Keyboard/EmojiData.swift).
 
-npm の unicode-emoji-json（Unicode の絵文字データを JSON にしたもの）から、カテゴリごとの並びを取り出す。
-肌の色の違いは含めない。リポジトリのルートで実行する:
+Extracts the order per category from npm's unicode-emoji-json (Unicode emoji data as JSON).
+Skin tone variants are not included. Run from the repository root:
     npm pack unicode-emoji-json && tar xzf unicode-emoji-json-*.tgz
     python3 tools/gen_emoji.py package/data-by-group.json
 """
 import json
 import sys
 
-# アプリ側のカテゴリ → 元データのグループ名
+# App-side category → group name in the source data
 CATEGORIES = [
     ("smileys", ["Smileys & Emotion", "People & Body"]),
     ("animals", ["Animals & Nature"]),

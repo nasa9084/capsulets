@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import KeyboardTestHost
 
-/// 切り替えキー（日本語 → 英語 → 数字）と、地球儀キー（フリック ⇄ QWERTY）
+/// The switch key (Japanese → English → Numbers) and the globe key (flick ⇄ QWERTY)
 final class ModeSwitchTests: KeyboardStateTestCase {
     func testFlickCyclesKanaEnglishNumber() {
         XCTAssertEqual(state.tab, .kana)
@@ -28,7 +28,7 @@ final class ModeSwitchTests: KeyboardStateTestCase {
         state.toggleLayout()
         XCTAssertEqual(state.layout, .qwerty)
         XCTAssertEqual(state.tab, .english)
-        // 次に開いたキーボードも QWERTY（英語）で始まる
+        // The next keyboard opened also starts in QWERTY (English)
         let next = KeyboardState()
         XCTAssertEqual(next.layout, .qwerty)
         XCTAssertEqual(next.tab, .english)
@@ -74,7 +74,7 @@ final class ModeSwitchTests: KeyboardStateTestCase {
     }
 }
 
-/// シフト（1 文字だけ大文字 / 大文字のまま）
+/// Shift (capitalize only one character / stay capitalized)
 final class ShiftTests: KeyboardStateTestCase {
     func testShiftCycles() {
         XCTAssertEqual(state.shift, .off)
@@ -89,7 +89,7 @@ final class ShiftTests: KeyboardStateTestCase {
     func testFlickEnglishSingleShiftReleasesAfterOneLetter() {
         state.switchTab()
         state.toggleShift()
-        // 大文字はキーの側で付ける（シフト中はキーの文字が大文字になっている）
+        // Uppercase is applied on the key side (while shifted the key's characters are uppercase)
         state.inputFlickEnglish("A")
         XCTAssertEqual(state.shift, .off)
         state.inputFlickEnglish("b")
@@ -132,7 +132,7 @@ final class ShiftTests: KeyboardStateTestCase {
     }
 }
 
-/// QWERTY の英単語の補完
+/// QWERTY English word completion
 final class EnglishCompletionTests: KeyboardStateTestCase {
     override func setUp() async throws {
         try await super.setUp()
@@ -193,7 +193,7 @@ final class EnglishCompletionTests: KeyboardStateTestCase {
     }
 }
 
-/// 「:名前」で絵文字を出す
+/// Showing emoji with ":name"
 final class EmojiNameTests: KeyboardStateTestCase {
     private func typeDirect(_ text: String) {
         for character in text {
@@ -235,7 +235,7 @@ final class EmojiNameTests: KeyboardStateTestCase {
         XCTAssertTrue(state.barItems.contains { $0.hasPrefix("🤔") })
     }
 
-    /// フリックでは「:」は数字のページにあるので、ページを行き来しても名前の入力が続く
+    /// In flick, ":" is on the numbers page, so the name input continues even when moving between pages
     func testNameContinuesAcrossTabSwitch() {
         state.switchTab()
         state.switchTab()
@@ -255,7 +255,7 @@ final class EmojiNameTests: KeyboardStateTestCase {
         XCTAssertEqual(proxy.before, "🤔")
         state.closeEmoji()
         XCTAssertFalse(state.isEmojiVisible)
-        // 次に一覧を開いたときは「最近使った項目」から始まる
+        // The next time the list is opened it starts from "Recently used"
         let model = EmojiModel()
         model.open()
         XCTAssertEqual(model.category, .recent)
@@ -270,7 +270,7 @@ final class EmojiNameTests: KeyboardStateTestCase {
     }
 }
 
-/// アプリで変えた設定と、定型文
+/// Settings changed in the app, and snippets
 @MainActor
 final class KeyboardSettingsTests: KeyboardStateTestCase {
     override func tearDown() async throws {
@@ -314,7 +314,7 @@ final class KeyboardSettingsTests: KeyboardStateTestCase {
         XCTAssertFalse(state.isComposing)
     }
 
-    /// アプリの定型文の画面（SnippetListView の snippetMenuRows）は、リストに出る件数を 6 件として説明している
+    /// The app's snippet screen (snippetMenuRows in SnippetListView) explains that the list shows 6 items
     func testSnippetMenuShowsSixRows() {
         XCTAssertEqual(SnippetMenuLayout.maxRows, 6)
     }
@@ -337,12 +337,12 @@ final class KeyboardSettingsTests: KeyboardStateTestCase {
         func index(_ x: CGFloat, _ y: CGFloat) -> Int? {
             SnippetMenuLayout.index(at: CGPoint(x: x, y: y), keyboardWidth: 400, minX: 60, rows: rows)
         }
-        // 地球儀キーの上（リストの左）ではまだ選ばない
+        // Over the globe key (left of the list) nothing is selected yet
         XCTAssertNil(index(50, frame.maxY - 5))
         XCTAssertEqual(index(100, frame.minY + 5), 0)
         XCTAssertEqual(index(100, frame.minY + SnippetMenuLayout.rowHeight + 5), 1)
         XCTAssertEqual(index(100, frame.maxY - 5), 2)
-        // リストより上・下に行っても、端の行を選んだまま
+        // Even when the finger goes above or below the list, the edge row stays selected
         XCTAssertEqual(index(100, 0), 0)
         XCTAssertEqual(index(100, frame.maxY + 50), 2)
         XCTAssertNil(SnippetMenuLayout.index(at: CGPoint(x: 100, y: 100), keyboardWidth: 400, minX: 60, rows: 0))

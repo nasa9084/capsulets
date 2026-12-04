@@ -1,11 +1,11 @@
-/// 絵文字を名前（:thinking_face: の中身）で探す
+/// Look up emoji by name (the part inside :thinking_face:)
 enum EmojiNames {
     struct Entry {
         let name: String
         let emoji: String
     }
 
-    /// 最初に使うときに表を読み込む
+    /// Load the table on first use
     private static let entries: [Entry] = EmojiNameData.table.split(separator: "\n").compactMap { line in
         let parts = line.split(separator: " ")
         return parts.count == 2 ? Entry(name: String(parts[0]), emoji: String(parts[1])) : nil
@@ -13,12 +13,12 @@ enum EmojiNames {
 
     private static let byName = Dictionary(entries.map { ($0.name, $0.emoji) }) { first, _ in first }
 
-    /// 名前がぴったり一致する絵文字
+    /// Emoji whose name matches exactly
     static func emoji(named name: String) -> String? {
         byName[name]
     }
 
-    /// 名前が query で始まるものを先に、途中に含むものをそのあとに並べる。同じ絵文字は 1 回だけ出す
+    /// Names starting with query come first, then those containing it elsewhere. Each emoji appears only once
     static func search(_ query: String, limit: Int) -> [Entry] {
         var seen = Set<String>()
         var prefixMatches: [Entry] = []
@@ -30,7 +30,7 @@ enum EmojiNames {
                 otherMatches.append(entry)
             }
         }
-        // 短い名前ほど、打った文字に近い
+        // The shorter the name, the closer it is to what was typed
         prefixMatches.sort { $0.name.count < $1.name.count }
         return (prefixMatches + otherMatches).filter { seen.insert($0.emoji).inserted }.prefix(limit).map { $0 }
     }

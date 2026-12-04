@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 変換候補をキーボード全体に広げた一覧。入力中に「変換」キーで開く。
-/// 上に入力中の文字（変換する範囲を強調）、真ん中に候補、下に範囲の調整・次候補・確定
+/// A list of conversion candidates spread over the whole keyboard. Opened with the "convert" key while typing.
+/// The text being typed is at the top (with the range to convert highlighted), the candidates are in the middle, and range adjustment, next candidate and commit are at the bottom
 struct CandidatePanel: View {
     @ObservedObject var state: KeyboardState
-    /// 閉じるボタンに指が触れている間 true
+    /// True while a finger is touching the close button
     @State private var isClosePressed = false
 
     private static let bottomBarHeight: CGFloat = 50
@@ -50,7 +50,7 @@ struct CandidatePanel: View {
         }
     }
 
-    /// 入力中の文字。変換する範囲を色付きで見せる
+    /// The text being typed. Shows the range to convert in color
     private var header: some View {
         HStack(spacing: 0) {
             let rest = String(state.composingText.dropFirst(state.targetText.count))
@@ -58,7 +58,7 @@ struct CandidatePanel: View {
                 .font(.system(size: 18))
                 .lineLimit(1)
                 .background(alignment: .leading) {
-                    // 範囲の部分だけ背景を付ける
+                    // Only the range part gets a background
                     Text(state.targetText)
                         .font(.system(size: 18))
                         .foregroundStyle(.clear)
@@ -66,12 +66,12 @@ struct CandidatePanel: View {
                 }
                 .padding(.horizontal, 10)
             Spacer()
-            // この見出しはキーボードの上端の帯にあり、拡張機能では SwiftUI の Button が上半分で反応しない。
-            // タッチは UIKit（TouchTarget）で受ける（docs/keyboard-notes.md）
+            // This header sits in the strip at the top of the keyboard, and in an extension SwiftUI's Button does not respond in the upper half.
+            // Touches are received with UIKit (TouchTarget) (docs/keyboard-notes.md)
             Image(systemName: "xmark")
                 .font(.system(size: 16))
                 .foregroundStyle(Color.primary)
-                // 押している間は、以前の Button（.plain）と同じように薄くする
+                // Dim it while pressed, like the old Button (.plain)
                 .opacity(isClosePressed ? 0.3 : 1)
                 .frame(width: 44, height: KeyboardView.candidateBarHeight)
                 .accessibilityHidden(true)
@@ -84,12 +84,12 @@ struct CandidatePanel: View {
         .background(Color(uiColor: .systemBackground))
     }
 
-    /// 範囲を縮める・伸ばすキーの幅
+    /// Width of the keys that shrink / extend the range
     static let rangeKeyWidth: CGFloat = 56
 
     private var bottomBar: some View {
         HStack(spacing: 1) {
-            // ⇤ ⇥ は幅を決めておく（決めないと、横に広がる「次候補」「確定」に押されて細くなり、押しにくい）
+            // Fix the width of ⇤ ⇥ (otherwise the "next candidate" and "commit" keys, which expand horizontally, squeeze them thin and they are hard to press)
             FunctionKey(label: .symbol("arrow.left.to.line"), id: "range-shrink") { state.moveCursor(-1) }
                 .frame(width: Self.rangeKeyWidth)
             FunctionKey(label: .symbol("arrow.right.to.line"), id: "range-extend") { state.moveCursor(1) }

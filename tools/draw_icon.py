@@ -1,19 +1,19 @@
-"""Capsulets のアイコンを描く。
+"""Draw the Capsulets icon.
 
-リポジトリのルートで実行すると icon.png（SideStore用）と AppIcon を書き出す:
+Run from the repository root to write icon.png (for SideStore) and AppIcon:
     python3 tools/draw_icon.py
 """
 import math, random
 from PIL import Image, ImageDraw, ImageFilter
 
-S = 4096  # 4倍で描いて最後に縮小（アンチエイリアス）
+S = 4096  # Draw at 4x and shrink at the end (anti-aliasing)
 def sc(v): return int(v * 4)
 random.seed(9084)
 
 def layer():
     return Image.new("RGBA", (S, S), (0, 0, 0, 0))
 
-# 背景：夜空のグラデーション
+# Background: a night-sky gradient
 bg = Image.new("RGB", (S, S))
 top, bot = (28, 30, 74), (74, 52, 140)
 px = bg.load()
@@ -24,12 +24,12 @@ for y in range(S):
         px[x, y] = c
 img = bg.convert("RGBA")
 
-# 星
+# Stars
 stars = layer()
 d = ImageDraw.Draw(stars)
 for _ in range(70):
     x, y = random.uniform(30, 994), random.uniform(30, 994)
-    # カプセルの上には置かない
+    # Do not place them over the capsule
     if math.hypot(x - 512, y - 512) < 360:
         continue
     r = random.choice((2, 2, 3, 3, 4, 6))
@@ -37,8 +37,8 @@ for _ in range(70):
     d.ellipse((sc(x - r), sc(y - r), sc(x + r), sc(y + r)), fill=(255, 255, 255, a))
 img = Image.alpha_composite(img, stars)
 
-# カプセル：ガチャのような丸いカプセル。上半分が白、下半分が色付き。少し傾ける
-R = 330                  # 半径
+# Capsule: a round capsule like a gacha toy. The upper half is white and the lower half is colored. Tilted slightly
+R = 330                  # Radius
 cx = cy = 512
 top_col, bottom_col = (250, 250, 255), (255, 190, 80)
 band_col = (205, 190, 235)
@@ -48,13 +48,13 @@ d = ImageDraw.Draw(cap)
 box = (sc(cx - R), sc(cy - R), sc(cx + R), sc(cy + R))
 d.pieslice(box, 180, 360, fill=top_col + (255,))
 d.pieslice(box, 0, 180, fill=bottom_col + (255,))
-# 合わせ目の帯（はめ込み部分）
+# The band at the seam (the fitting part)
 d.rectangle((sc(cx - R), sc(cy - 14), sc(cx + R), sc(cy + 14)), fill=band_col + (255,))
 circle = layer()
 ImageDraw.Draw(circle).ellipse(box, fill=(0, 0, 0, 255))
 cap.putalpha(Image.composite(cap.getchannel("A"), Image.new("L", (S, S), 0), circle.getchannel("A")))
 
-# 立体感：下側に向かって少し暗くする
+# Depth: darken slightly toward the bottom
 shade = layer()
 ImageDraw.Draw(shade).ellipse(
     (sc(cx - R * 1.25), sc(cy - R * 1.45), sc(cx + R * 0.95), sc(cy + R * 0.75)), fill=(0, 0, 0, 255)
@@ -64,7 +64,7 @@ dark = Image.new("RGBA", (S, S), (40, 20, 90, 0))
 dark.putalpha(Image.composite(inv, Image.new("L", (S, S), 0), cap.getchannel("A")))
 cap = Image.alpha_composite(cap, dark)
 
-# ツヤ（左上に丸いハイライト）
+# Shine (a round highlight at the upper left)
 gloss = layer()
 gd = ImageDraw.Draw(gloss)
 gd.ellipse((sc(cx - 230), sc(cy - 250), sc(cx - 90), sc(cy - 150)), fill=(255, 255, 255, 170))
@@ -75,7 +75,7 @@ cap = Image.alpha_composite(cap, gloss)
 
 cap = cap.rotate(-20, resample=Image.BICUBIC, center=(sc(cx), sc(cy)))
 
-# 影
+# Shadow
 shadow = Image.new("RGBA", (S, S), (10, 8, 30, 0))
 shadow.putalpha(cap.getchannel("A").point(lambda v: v * 0.55).filter(ImageFilter.GaussianBlur(sc(18))))
 shadow = shadow.transform((S, S), Image.AFFINE, (1, 0, -sc(10), 0, 1, -sc(24)))

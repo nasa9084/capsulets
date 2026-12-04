@@ -1,17 +1,17 @@
 import XCTest
 
-/// 本物のキーボード拡張機能（CapsuletsKeyboard）を、Capsulets の「試し打ち」の欄で使うテスト。
-/// シミュレータの設定でキーボードを有効にしておく必要がある（.github/scripts/run-tests.sh の extension-e2e）。
-/// フルアクセスはオフ（既定）のまま。
+/// Tests that use the real keyboard extension (CapsuletsKeyboard) in Capsulets' test-typing field.
+/// The keyboard must be enabled in the simulator settings (extension-e2e in .github/scripts/run-tests.sh).
+/// Full Access stays off (the default).
 ///
-/// 拡張機能のキーがテストから見えるか（accessibility で取れるか）は環境しだいなので、
-/// 見えたものをログに出してから、見えるものを使って操作する
+/// Whether the extension's keys are visible to the test (obtainable through accessibility) depends on the environment,
+/// so log what is visible first, then operate using what is visible
 class KeyboardExtensionE2ETestCase: XCTestCase {
     var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = true
-        // 場所ごとに打ち直すので、既定（180 秒）より長く取る
+        // Typing again at each position, so allow longer than the default (180 seconds)
         executionTimeAllowance = 900
         app = XCUIApplication()
         app.launch()
@@ -31,7 +31,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         add(attachment)
     }
 
-    /// 見えている要素のうち、キーボードに関係しそうなものをログに出す（どこまで見えるかを確かめるため）
+    /// Log the visible elements that seem related to the keyboard (to check how much is visible)
     func logKeyboardElements(_ when: String) {
         let lines = app.debugDescription.split(separator: "\n")
             .filter { $0.contains("flick-") || $0.contains("candidate-") || $0.contains("Keyboard") || $0.contains("keyboard") }
@@ -48,11 +48,11 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         print("E2E[\(when)] SpringBoard の keyboard を含む要素: \(globe)")
     }
 
-    /// 「キーボード」タブの試し打ちの欄を開いて、Capsulets のキーボードが出るのを待つ。
+    /// Open the "Keyboard" tab's test-typing field and wait for the Capsulets keyboard to appear.
     ///
-    /// 拡張機能が時間内に起動しないと、iOS は代わりに同じ言語の標準のキーボード（日本語かな）を出す
-    /// （CI で、シミュレータを起動し直した直後や、絵文字の一覧を使ったテストのあとに起きた）。
-    /// 標準のキーボードには地球儀が見えないので切り替えられない。そのときは試し打ちのアプリを起動し直して、もう一度出す
+    /// If the extension does not start in time, iOS shows the standard keyboard of the same language (Japanese kana) instead
+    /// (this happened on CI right after restarting the simulator, and after a test that used the emoji list).
+    /// The standard keyboard has no visible globe, so we cannot switch. In that case, relaunch the test-typing app and bring it up again
     func openOurKeyboard(file: StaticString = #filePath, line: UInt = #line) -> Bool {
         for attempt in 0..<3 {
             if attempt > 0 {
@@ -61,11 +61,11 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
                 app.launch()
             }
             guard focusTextView(file: file, line: line) else { continue }
-            // 1 回目は、拡張機能の起動（変換エンジンの準備を含む）に時間がかかることがあるので長めに待つ
+            // The first time, starting the extension (including preparing the conversion engine) can take a while, so wait longer
             if element("flick-あ").waitForExistence(timeout: attempt == 0 ? 60 : 45) {
                 return true
             }
-            // 前のテストで QWERTY のまま終わっていたら（配列は覚えられている）、地球儀でフリックに戻す
+            // If the previous test ended in QWERTY (the layout is remembered), return to flick with the globe
             if element("key-q").exists, element("globe").exists {
                 element("globe").tap()
                 if element("flick-あ").waitForExistence(timeout: 10) { return true }
@@ -81,9 +81,9 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         return false
     }
 
-    /// 「キーボード」タブを開いて、試し打ちの欄を選ぶ
+    /// Open the "Keyboard" tab and select the test-typing field
     func focusTextView(file: StaticString, line: UInt) -> Bool {
-        // タブの要素の種類は iOS の版で変わるので、名前で探す
+        // The element type of the tab changes with the iOS version, so find it by name
         let tab = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ AND elementType != %d", "キーボード", XCUIElement.ElementType.navigationBar.rawValue))
             .firstMatch
@@ -116,7 +116,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         }
     }
 
-    /// CI のマシンが混んでいると、拡張機能の反応が 10 秒以上遅れることがある（打った文字が 10 秒を過ぎてから欄に出た）
+    /// When the CI machine is busy, the extension's response can be delayed 10 seconds or more (typed text appeared in the field after more than 10 seconds)
     func waitForText(_ predicate: String, _ argument: String, timeout: TimeInterval = 30) -> Bool {
         XCTWaiter.wait(
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate, argument), object: textView)],
@@ -124,7 +124,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         ) == .completed
     }
 
-    /// 読みを打つ。打てた（欄に読みが出た）かを返す
+    /// Type a reading. Returns whether it could be typed (the reading appeared in the field)
     func type(_ reading: [(String, CGFloat, CGFloat)], expect: String) -> Bool {
         for (key, dx, dy) in reading {
             flick(key, dx: dx, dy: dy)
@@ -141,14 +141,14 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         return nil
     }
 
-    /// セルの中の場所（point: セルの左上からの pt）
+    /// A position inside the cell (point: pt from the cell's top-left)
     struct Spot {
         let name: String
         let point: (CGRect) -> CGVector
     }
 
-    /// frame は accessibility が返す候補の枠（文字の大きさだけ）。製品のセルは、その左右に 12pt の余白があり、
-    /// 高さは欄いっぱい（34pt）。文字の枠の中（インクのない所を含む）と、余白の両方を押す
+    /// frame is the candidate's frame returned by accessibility (only the size of the text). The product's cell has 12pt of margin on each side,
+    /// and its height fills the strip (34pt). Press both inside the text frame (including parts with no ink) and in the margins
     let spots: [Spot] = [
         Spot(name: "中央（文字の上）") { CGVector(dx: $0.width / 2, dy: $0.height / 2) },
         Spot(name: "文字の枠の左上の角") { _ in CGVector(dx: 3, dy: 3) },
@@ -161,7 +161,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         Spot(name: "下の端（欄の中）") { CGVector(dx: $0.width / 2, dy: $0.height / 2 + 14) },
     ]
 
-    /// 読みを打って候補を 1 つ選び、セルの中のいろいろな場所をタップして、それぞれ確定するかを確かめる
+    /// Type a reading, choose one candidate, tap various positions in the cell, and check that each one commits
     func checkCandidateSpots(
         reading: [(String, CGFloat, CGFloat)], kana: String, kind: String, match: @escaping (String) -> Bool
     ) {
@@ -191,14 +191,14 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
     }
 
 
-    // MARK: - キーボードの上のほうにある、ほかの部品
+    // MARK: - Other parts near the top of the keyboard
 
-    /// 画面の座標で押す
+    /// Press at screen coordinates
     func tap(at point: CGPoint) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
 
-    /// 要素の上半分（高さの 1/4）と下半分（3/4）
+    /// The upper half (1/4 of the height) and lower half (3/4) of an element
     func point(in frame: CGRect, _ fraction: CGFloat, x: CGFloat? = nil) -> CGPoint {
         CGPoint(x: x ?? frame.midX, y: frame.minY + frame.height * fraction)
     }
@@ -210,7 +210,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         ) == .completed
     }
 
-    /// 結果を 1 行ずつ覚えて、最後にまとめてログに出す。反応しなかったものは失敗にする（本当の不具合なので、そのまま残す）
+    /// Remember the results one line at a time and log them together at the end. Anything that did not respond is made a failure (it is a real defect, so leave it as is)
     var probes: [String] = []
 
     func record(_ name: String, _ ok: Bool, _ detail: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -223,7 +223,7 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         probes = []
     }
 
-    /// 地球儀キーで QWERTY に、もう一度でフリックに戻す
+    /// Switch to QWERTY with the globe key, and back to flick with another press
     func toggleLayout(expect key: String) -> Bool {
         element("globe").tap()
         return element(key).waitForExistence(timeout: 10)
@@ -232,17 +232,17 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
 
 
 
-    // MARK: - キーボードの左・右・下の端
+    // MARK: - Left, right, and bottom edges of the keyboard
 
-    // MARK: - 隣のキーまで指が入るフリック
+    // MARK: - Flicks where the finger goes into the neighboring key
 
-    /// 指の動かし方
+    /// How the finger moves
     enum Drag: CaseIterable {
-        /// すばやく（XCUITest の既定の速さ）
+        /// Quickly (XCUITest's default speed)
         case fast
-        /// ゆっくり（途中の位置がたくさん届く）
+        /// Slowly (many intermediate positions arrive)
         case slow
-        /// 押したまま少し待ってから動かす
+        /// Press, wait briefly, then move
         case holdThenDrag
 
         var name: String {
@@ -266,11 +266,11 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         }
     }
 
-    /// 「か」を打ってから、key をフリックする。欄が「か」+ expected になるか（隣のキーに取られていないか）
+    /// Type "か", then flick key. Check that the field becomes "か" + expected (that it was not taken by the neighboring key)
     func checkFlick(_ name: String, key: String, dx: CGFloat, dy: CGFloat, expected: String) {
         for kind in Drag.allCases {
             if !element("flick-あ").exists {
-                // 前のケースでキーボードが閉じたら、開き直す
+                // If the keyboard closed in the previous case, reopen it
                 guard openOurKeyboard() else { return }
             }
             clear()
@@ -288,28 +288,28 @@ class KeyboardExtensionE2ETestCase: XCTestCase {
         }
     }
 
-    /// 1 つ隣のキーの中まで（キー 1 つ分 = 84pt + すき間 6pt）
+    /// Up to inside the next key over (one key = 84pt + 6pt gap)
     let neighbour: CGFloat = 90
 }
 
-/// 候補の欄・一覧の見出し・端など、押せる範囲のテスト（スイート extension-e2e-touch）
+/// Tests of pressable areas such as the candidate strip, the list header, and the edges (suite extension-e2e-touch)
 final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
-    /// いちばん最初に動くテスト（名前の順で最初）。シミュレータを起動し直した直後の、拡張機能の初回の起動をここで済ませる
+    /// The test that runs first (first by name). Do the extension's first launch, right after restarting the simulator, here
     func test0WarmUpKeyboard() {
         XCTAssertTrue(openOurKeyboard(), "Capsulets のキーボードが出ない")
-        // 変換エンジンの準備も済ませておく（最初の 1 文字で辞書を読む）
+        // Also finish preparing the conversion engine (the first character loads the dictionary)
         flick("あ")
         XCTAssertTrue(waitForText("value == %@", "あ", timeout: 30), "最初の 1 文字が入らない（欄: \(text)）")
         clear()
     }
 
-    /// 候補のセルを、左の余白（文字のない所）の上で、欄の上から下まで 3pt おきに押す。
-    /// 反応しない高さがあるかを調べる（欄の上のほうだけ反応しない、などの形を見るため）
+    /// Press the candidate cell over its left margin (where there is no text), from the top to the bottom of the strip every 3pt.
+    /// Check whether there is a height that does not respond (to see patterns such as only the upper part of the strip not responding)
     func testVerticalScanOfCandidateRow() {
         guard openOurKeyboard() else { return }
         var results: [String] = []
         var dead: [Int] = []
-        // セルの高さは欄いっぱいの 34pt。文字の枠の中心から ±17pt
+        // The cell's height fills the strip at 34pt. ±17pt from the center of the text frame
         for dy in stride(from: -16, through: 16, by: 3) {
             clear()
             guard type([("あ", -40, 0)], expect: "い") else { return XCTFail("読み「い」が打てない（欄: \(text)）") }
@@ -327,7 +327,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         XCTAssertTrue(dead.isEmpty, "候補の欄の中で反応しない高さがある（文字の中心からの pt）: \(dead)")
     }
 
-    /// 候補の一覧（変換キーで開く）の見出しにある閉じるボタンを、上半分と下半分に分けて押す
+    /// Press the close button in the header of the candidate list (opened with the convert key), separately in the upper half and the lower half
     func testPanelHeaderCloseButtonHalves() {
         guard openOurKeyboard() else { return }
         for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
@@ -343,13 +343,13 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
             let closed = waitFor(close, exists: false) && element("flick-あ").waitForExistence(timeout: 8)
             record("一覧の閉じるボタンの\(half)", closed, "ボタン \(frame)")
             if !closed {
-                // 下のほうを押して閉じておく
+                // Press the lower part to close it
                 tap(at: point(in: frame, 0.9))
                 _ = waitFor(close, exists: false, timeout: 6)
             }
-            // 一覧の最初の候補の上の端も、ついでに確かめる（見出しのすぐ下）
+            // Also check the top edge of the first candidate in the list while here (right below the header)
         }
-        // 一覧のいちばん上の候補のセル（見出しのすぐ下）の上の端
+        // The top edge of the cell of the topmost candidate in the list (right below the header)
         clear()
         if type([("か", 0, 0), ("わ", 0, -40), ("さ", -40, 0)], expect: "かんし") {
             app.buttons["変換"].tap()
@@ -365,12 +365,12 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("一覧の見出し")
     }
 
-    /// QWERTY のいちばん上の段のキーと、絵文字の一覧のいちばん上の段
+    /// The keys of the top row in QWERTY, and the top row of the emoji list
     func testQwertyAndEmojiTopRows() {
         guard openOurKeyboard() else { return }
         guard toggleLayout(expect: "key-q") else { return XCTFail("QWERTY にならない") }
         defer {
-            // ほかのテストのため、フリックに戻す（配列は次回も覚えられている）
+            // Return to flick for other tests (the layout is remembered next time)
             if element("key-q").exists { _ = toggleLayout(expect: "flick-あ") }
         }
         for (half, fraction) in [("上半分", 0.25), ("下半分", 0.75)] {
@@ -380,7 +380,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
             tap(at: point(in: frame, fraction))
             record("QWERTY の q の\(half)", waitForText("value == %@", "q", timeout: 8), "キー \(frame)、欄 \(text)")
         }
-        // 絵文字の一覧（数字のページの顔のキーから）
+        // The emoji list (from the face key on the numbers page)
         clear()
         app.buttons["123"].tap()
         let open = element("emoji-open")
@@ -403,7 +403,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("QWERTY と絵文字")
     }
 
-    /// フリックの数字のページの、いちばん上の段のキー
+    /// The keys of the top row of the flick numbers page
     func testNumberLayoutTopRow() {
         guard openOurKeyboard() else { return }
         app.buttons["ABC"].tap()
@@ -420,10 +420,10 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("数字のページ")
     }
 
-    /// 端のキーの、キーボードの端に近いところ（キーの端から 2pt）を押す
+    /// Press an edge key near the edge of the keyboard (2pt from the key's edge)
     func testKeyboardEdges() {
         guard openOurKeyboard() else { return }
-        // 左の端: 左の列の切り替えキー（日本語のときは「ABC」）
+        // Left edge: the switch key in the left column ("ABC" when in Japanese)
         clear()
         let mode = app.buttons["ABC"]
         if mode.waitForExistence(timeout: 10) {
@@ -438,20 +438,20 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
                 _ = element("flick-あ").waitForExistence(timeout: 5)
             }
         }
-        // 右の端: 削除キー
+        // Right edge: the delete key
         clear()
         if type([("あ", 0, 0)], expect: "あ") {
             let frame = element("delete").frame
             tap(at: CGPoint(x: frame.maxX - 2, y: frame.midY))
             record("右の端（削除キー）", waitForText("value == %@", "", timeout: 8), "キー \(frame)、欄 \(text)")
         }
-        // 下の端: いちばん下の段の「わ」
+        // Bottom edge: "わ" in the bottom row
         clear()
         let wa = element("flick-わ")
         let waFrame = wa.frame
         tap(at: CGPoint(x: waFrame.midX, y: waFrame.maxY - 2))
         record("下の端（わ）", waitForText("value == %@", "わ", timeout: 8), "キー \(waFrame)、欄 \(text)")
-        // 右下の角: 改行（何も打っていないとき）
+        // Bottom-right corner: return (when nothing has been typed)
         clear()
         let enter = app.buttons["改行"]
         if enter.waitForExistence(timeout: 5) {
@@ -459,7 +459,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
             tap(at: CGPoint(x: frame.maxX - 2, y: frame.maxY - 2))
             record("右下の角（改行）", waitForText("value == %@", "\n", timeout: 8), "キー \(frame)、欄 \(text.debugDescription)")
         }
-        // 左下の角: 地球儀（QWERTY に切り替わる）
+        // Bottom-left corner: the globe (switches to QWERTY)
         clear()
         let globe = element("globe")
         let globeFrame = globe.frame
@@ -470,7 +470,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("キーボードの端")
     }
 
-    /// 字画の少ない 1 文字の候補（「い」→「胃」「井」など、漢字 1 文字）
+    /// A candidate of one character with few strokes (a single kanji such as "い" → "胃" and "井")
     func testSparseOneCharacterCandidate() {
         guard openOurKeyboard() else { return }
         logKeyboardElements("開いた")
@@ -479,7 +479,7 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
         }
     }
 
-    /// 字画の多い候補（「かんじ」→「漢字」「感じ」）
+    /// Candidates with many strokes ("かんじ" → "漢字" and "感じ")
     func testDenseKanjiCandidate() {
         guard openOurKeyboard() else { return }
         checkCandidateSpots(reading: [("か", 0, 0), ("わ", 0, -40), ("さ", -40, 0)], kana: "かんし", kind: "漢字") { label in
@@ -488,13 +488,13 @@ final class KeyboardExtensionE2ETests: KeyboardExtensionE2ETestCase {
     }
 }
 
-/// 隣のキーまで指が入るフリックのテスト（スイート extension-e2e-flick）。
-/// 実機では、フリックの途中で指が隣のキーに入ると、そのキーに取られることがある（「せ」のつもりが削除など）
+/// Tests of flicks where the finger goes into the neighboring key (suite extension-e2e-flick).
+/// On real devices, when the finger enters a neighboring key in the middle of a flick, that key can take it (for example, "せ" intended but delete happens)
 final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
-    /// このクラスだけを動かしたときも、拡張機能の初回の起動をここで済ませる
+    /// Even when only this class is run, do the extension's first launch here
     func test0WarmUpKeyboard() {
         XCTAssertTrue(openOurKeyboard(), "Capsulets のキーボードが出ない")
-        // 変換エンジンの準備も済ませておく（最初の 1 文字で辞書を読む）
+        // Also finish preparing the conversion engine (the first character loads the dictionary)
         flick("あ")
         XCTAssertTrue(waitForText("value == %@", "あ", timeout: 30), "最初の 1 文字が入らない（欄: \(text)）")
         clear()
@@ -502,10 +502,10 @@ final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
 
     func testFlickIntoNeighbourKeys() {
         guard openOurKeyboard() else { return }
-        // 指がキーの中にとどまる、ふつうのフリック（比べるため）
+        // An ordinary flick where the finger stays inside the key (for comparison)
         checkFlick("さを右に（キーの中）", key: "さ", dx: 30, dy: 0, expected: "せ")
         checkFlick("あを左に（キーの中）", key: "あ", dx: -30, dy: 0, expected: "い")
-        // 隣のキーの中まで
+        // Up to inside the neighboring key
         checkFlick("さを右の削除キーまで", key: "さ", dx: neighbour, dy: 0, expected: "せ")
         checkFlick("あを左の閉じるキーまで", key: "あ", dx: -neighbour, dy: 0, expected: "い")
         checkFlick("あを下の「た」まで", key: "あ", dx: 0, dy: 56, expected: "お")
@@ -517,7 +517,7 @@ final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("隣のキーまでのフリック")
     }
 
-    /// 削除キーのフリックが、かなのキーの上で終わっても、そのかなは入らない
+    /// Even if a delete-key flick ends over a kana key, that kana is not entered
     func testDeleteFlickEndingOverKanaKey() {
         guard openOurKeyboard() else { return }
         for kind in Drag.allCases {
@@ -531,7 +531,7 @@ final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
             let delete = element("delete")
             let frame = delete.frame
             drag(from: delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), dx: -neighbour, dy: 0, kind)
-            // 入力中の文字は行頭までの削除で全部消える。「さ」が入っていないこと
+            // The composing text is entirely erased by deleting to the start of the line. Check that "さ" was not entered
             let ok = waitForText("value == %@", "", timeout: 8) && !text.contains("さ")
             record("削除キーを左の「さ」まで・\(kind.name)", ok, "キー \(frame)、欄 \(text.debugDescription)")
         }
@@ -539,11 +539,11 @@ final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
     }
 }
 
-/// ユーザー辞書のテスト（スイート extension-e2e-dictionary）。
-/// アプリの「単語の登録」で単語を登録し（シミュレータで使えるキーボードは Capsulets のものだけなので、
-/// 入力欄にもこのキーボードで打つ）、試し打ちの欄で読みを打つと、登録した単語が候補に出るかを確かめる
+/// User dictionary test (suite extension-e2e-dictionary).
+/// Register a word in the app's "Register words" (the only keyboard usable in the simulator is Capsulets', so
+/// the text field is also typed with this keyboard), then type the reading in the test-typing field and check that the registered word appears as a candidate
 final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCase {
-    /// このクラスだけを動かしたときも、拡張機能の初回の起動をここで済ませる
+    /// Even when only this class is run, do the extension's first launch here
     func test0WarmUpKeyboard() {
         XCTAssertTrue(openOurKeyboard(), "Capsulets のキーボードが出ない")
         flick("あ")
@@ -551,14 +551,14 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         clear()
     }
 
-    /// 出るまで画面を上にスクロールする
+    /// Scroll the screen up until it appears
     private func scrollTo(_ target: XCUIElement) {
         for _ in 0..<8 where !(target.exists && target.isHittable) {
             app.swipeUp()
         }
     }
 
-    /// 欄に打った読みを、確定キーでそのまま入れる（変換はしない）
+    /// Enter the reading typed in the field as is with the commit key (no conversion)
     private func commitTyped() {
         let enter = app.buttons["確定"]
         if enter.waitForExistence(timeout: 10) {
@@ -566,7 +566,7 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         }
     }
 
-    /// 「あ」のキーを方向に動かして、同じ文字を 3 回打つ
+    /// Move the "あ" key in a direction and type the same character 3 times
     private func typeThree(dx: CGFloat, dy: CGFloat) {
         for _ in 0..<3 {
             flick("あ", dx: dx, dy: dy)
@@ -574,11 +574,11 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
     }
 
     func testRegisteredWordAppearsAsCandidate() {
-        // 単語「えええ」、よみ「ううう」（ふつうの変換では出ない組み合わせ）
+        // Word "えええ", reading "ううう" (a combination that does not appear in ordinary conversion)
         let word = "えええ"
         let reading = "ううう"
 
-        // 1. 「キーボード」タブの「単語の登録」で単語を足す
+        // 1. Add the word with "Register words" in the "Keyboard" tab
         let tab = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ AND elementType != %d", "キーボード", XCUIElement.ElementType.navigationBar.rawValue))
             .firstMatch
@@ -604,7 +604,7 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
             return XCTFail("単語の入力欄にキーボードが出ない")
         }
 
-        // 単語を打つ（右フリックで「え」）
+        // Type the word (flick right gives "え")
         typeThree(dx: 40, dy: 0)
         commitTyped()
         let wordTyped = XCTWaiter.wait(
@@ -613,7 +613,7 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         attachScreen("dictionary-editor-word")
         XCTAssertTrue(wordTyped, "単語の欄に「\(word)」が入らない（欄: \(String(describing: wordField.value))）")
 
-        // よみを打つ（上フリックで「う」）
+        // Type the reading (flick up gives "う")
         let readingField = app.textFields["user-dictionary-reading"]
         readingField.tap()
         guard element("flick-あ").waitForExistence(timeout: 30) else { return XCTFail("よみの入力欄にキーボードが出ない") }
@@ -632,7 +632,7 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         guard row.waitForExistence(timeout: 15) else { return XCTFail("登録した単語が一覧に出ない") }
         XCTAssertTrue(row.label.contains(word) && row.label.contains(reading), "一覧の単語が違う: \(row.label)")
 
-        // 2. 試し打ちの欄に戻って、よみを打つ。登録した単語が候補に出る
+        // 2. Go back to the test-typing field and type the reading. The registered word appears as a candidate
         // Go back to the screen with the typing area. The sheet may still be closing, so wait for the back button;
         // if it is not found, swipe from the left edge instead
         let back = app.navigationBars["単語の登録"].buttons.firstMatch
@@ -656,7 +656,7 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
             attachScreen("dictionary-no-candidate")
             return XCTFail("読み「\(reading)」の候補に、登録した単語「\(word)」が出ない")
         }
-        // 候補を押すと、登録した単語が入る
+        // Pressing the candidate enters the registered word
         let frame = cell.frame
         tap(at: CGPoint(x: frame.midX, y: frame.midY))
         XCTAssertTrue(waitForText("value == %@", word, timeout: 15), "候補をタップしても「\(word)」が入らない（欄: \(text)）")

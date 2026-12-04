@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 定型文の登録・並べ替え・削除
+/// Register, reorder, and delete snippets
 struct SnippetListView: View {
     @State private var snippets = SnippetStore.load()
-    /// 編集中の定型文（新規のときは空の定型文）
+    /// The snippet being edited (an empty snippet when new)
     @State private var editing: Snippet?
 
     var body: some View {
@@ -60,7 +60,7 @@ struct SnippetListView: View {
     }
 }
 
-/// キーボードのリストに出せる件数（キーボード側の SnippetMenuLayout.maxRows と同じ値）
+/// The number that fits in the keyboard's list (same value as SnippetMenuLayout.maxRows on the keyboard side)
 private let snippetMenuRows = 6
 
 struct SnippetEditor: View {
