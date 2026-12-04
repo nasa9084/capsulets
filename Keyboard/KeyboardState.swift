@@ -134,8 +134,8 @@ final class KeyboardState: ObservableObject {
         return converter
     }
 
-    /// いま生きている KeyboardState の数（閉じたキーボードの分が残っていないかを確かめるため）
-    private static var liveCount = 0
+    /// いま生きている KeyboardState の数。init で増やし、deinit で減らす（ログとテストで、閉じた画面が残っていないかを確かめる）
+    private(set) static var liveCount = 0
 
     /// キーボードが終了するときに、大きなものをすべて手放す（この state が何かに握られたまま残っても、メモリは空く）
     func tearDown() {
@@ -147,6 +147,9 @@ final class KeyboardState: ObservableObject {
         candidates = []
         completions = []
         emoji.releaseCache()
+        // 表示用のモデルが、キーの処理（この state を握る）を持ったまま残らないようにする
+        flick.reset()
+        snippetMenu.hide()
         controller = nil
     }
 
