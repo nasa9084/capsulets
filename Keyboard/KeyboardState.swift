@@ -710,10 +710,40 @@ final class KeyboardState: ObservableObject {
     func handleExternalTextChange() {
         refreshClipboard()
         guard isComposing else { return }
-        let before = proxy?.documentContextBeforeInput ?? ""
-        let after = proxy?.documentContextAfterInput ?? ""
-        guard before.isEmpty, after.isEmpty else { return }
-        KeyboardLog.add("入力欄が空にされたので、入力中の文字（\(composing.convertTarget.count)文字）を破棄")
+        let observation = observeField()
+        switch ExternalTextChange.decide(observation) {
+        case .keep:
+            return
+        case .discard:
+            discardComposition(observation, note: "")
+        case .recheck:
+            // 前後が空に見えるのに、入力欄には文字がある（Firefox のアドレスバーの補完などで、書き換えている途中）。
+            // ここで捨てると、打っている途中の文字が消える。少し待って、もう一度見てから決める
+            KeyboardLog.add("入力欄の変化: \(observation.summary) → はっきりしないので、入力中の文字は残して少しあとで見直す")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self, self.isComposing else { return }
+                let again = self.observeField()
+                if ExternalTextChange.decide(again) == .discard {
+                    self.discardComposition(again, note: "（見直したあと）")
+                } else {
+                    KeyboardLog.add("入力欄の変化: \(again.summary) → 見直しても空ではないので、入力中の文字を残した")
+                }
+            }
+        }
+    }
+
+    private func observeField() -> ExternalTextChange.Observation {
+        ExternalTextChange.Observation(
+            beforeLength: (proxy?.documentContextBeforeInput ?? "").count,
+            afterLength: (proxy?.documentContextAfterInput ?? "").count,
+            selectedLength: (proxy?.selectedText ?? "").count,
+            hasText: proxy?.hasText ?? false,
+            composingLength: composing.convertTarget.count
+        )
+    }
+
+    private func discardComposition(_ observation: ExternalTextChange.Observation, note: String) {
+        KeyboardLog.add("入力欄の変化: \(observation.summary) → 入力欄が空にされたので、入力中の文字を破棄\(note)")
         finishComposition()
         resetCompletion()
     }
@@ -783,5 +813,39 @@ final class KeyboardState: ObservableObject {
 
     private func showMarkedText(_ text: String) {
         proxy?.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+    }
+}
+
+/// 入力中に、アプリの側で入力欄が変わったときの判断（画面に依らないので、ユニットテストできる）
+enum ExternalTextChange {
+    /// 入力欄について、iOS から読めたこと（文字そのものは持たず、長さだけ）
+    struct Observation: Equatable {
+        var beforeLength: Int
+        var afterLength: Int
+        var selectedLength: Int
+        /// 入力欄に文字があるか（iOS が教えてくれる。入力中の文字も含む）
+        var hasText: Bool
+        var composingLength: Int
+
+        /// ログ用（文字は書かない）
+        var summary: String {
+            "前\(beforeLength)・後\(afterLength)・選択\(selectedLength)文字、文字あり: \(hasText ? "はい" : "いいえ")、入力中\(composingLength)文字"
+        }
+    }
+
+    enum Decision: Equatable {
+        /// 入力中の文字を残す（ふつうの変化）
+        case keep
+        /// 入力欄が本当に空にされた（LINE で未確定のまま送信したときなど）。入力中の文字を捨てる
+        case discard
+        /// 空に見えるが、入力欄には文字がある。はっきりしないので、少しあとで見直す
+        case recheck
+    }
+
+    static func decide(_ observation: Observation) -> Decision {
+        guard observation.beforeLength == 0, observation.afterLength == 0 else { return .keep }
+        // 選んでいる文字（補完で足された部分など）があるなら、空ではない
+        guard observation.selectedLength == 0, !observation.hasText else { return .recheck }
+        return .discard
     }
 }
