@@ -19,7 +19,7 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardLog.add("読み込み（フルアクセス: \(hasFullAccess ? "オン" : "オフ")）")
         Self.register(self)
         Self.lastLoadedAt = Date()
-        KeyboardLog.add("キーボード画面の生きている数: \(Self.liveControllerCount)（表示中 \(Self.visibleCount)）")
+        KeyboardLog.add("キーボード画面の生きている数: \(Self.liveControllerCount)（表示中 \(Self.visibleCount)、この画面: \(Self.shortID(self))）")
 
         // Put the contents in right before display (iOS may create and keep keyboards that are never shown, so keep that lightweight)
         let host = UIHostingController(rootView: AnyView(EmptyView()))
@@ -47,6 +47,10 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        #if DEBUG
+        // Which controller is shown (a crash while reading the proxy below leaves no other line)
+        KeyboardLog.add("表示を開始する画面: \(Self.shortID(self))（生きている画面: \(Self.liveControllers.map { Self.shortID($0) }.joined(separator: ", "))）")
+        #endif
         let proxy = textDocumentProxy
         let contentType = proxy.textContentType.map { $0?.rawValue ?? "なし" } ?? "なし"
         KeyboardLog.add("表示の準備（入力欄の種類: \(Self.keyboardTypeName(proxy.keyboardType ?? .default))、内容: \(contentType)）")
@@ -123,6 +127,11 @@ final class KeyboardViewController: UIInputViewController {
         return controllers.compactMap(\.value)
     }
 
+    /// A short identifier of a controller for the log
+    private static func shortID(_ controller: KeyboardViewController) -> String {
+        String(UInt(bitPattern: ObjectIdentifier(controller).hashValue) & 0xFFFFF, radix: 16)
+    }
+
     /// The number of loaded keyboard controllers still alive (shown or not)
     static var liveControllerCount: Int { liveControllers.count }
 
@@ -143,9 +152,13 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        // On devices without a home button iOS shows the globe key below, so we do not show our own
-        if let state, state.needsGlobeKey != needsInputModeSwitchKey {
-            state.needsGlobeKey = needsInputModeSwitchKey
+        // On devices without a home button iOS shows the globe key below, so we do not show our own.
+        // Read it on every layout even before the state exists (a controller that is not shown yet), as before the state was created lazily.
+        // When this read was skipped, the first read of the text document proxy happened in viewWillAppear, and there UIKit crashed now and then
+        // inside -[_UITextDocumentInterface _controllerState] (unrecognized selector: it messages a freed object) in the extension E2E tests
+        let needsGlobeKey = needsInputModeSwitchKey
+        if let state, state.needsGlobeKey != needsGlobeKey {
+            state.needsGlobeKey = needsGlobeKey
         }
     }
 
