@@ -434,7 +434,14 @@ final class UserDictionaryUITests: AppUITestCase {
         launch("keyboard")
         XCTAssertFalse(element("learning-reset-status").exists, "最初から「消えます」と出ている")
         tapLearningReset()
-        app.buttons["キャンセル"].tap()
+        // On iPhone the dialog is an action sheet with a cancel button; in a popover (newer iOS) there is none,
+        // and tapping outside the popover closes it
+        let cancel = app.buttons["キャンセル"]
+        if cancel.waitForExistence(timeout: 3) {
+            cancel.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
+        }
         assertGone(app.staticTexts["変換の学習を消しますか？"], "キャンセルで確認が閉じない")
         XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに頼んだことになっている")
         // 起動し直しても、頼んだ印は書かれていない
@@ -448,7 +455,7 @@ final class UserDictionaryUITests: AppUITestCase {
     func testLearningResetWritesMarkAndKeepsWords() {
         launch("keyboard", environment: ["USER_DICTIONARY": "Sapporo=さっぽろ"])
         tapLearningReset()
-        app.buttons["学習を消す"].tap()
+        element("learning-reset-confirm").tap()
         let status = element("learning-reset-status")
         assertExists(status, "頼んだあとの案内が出ない")
         XCTAssertTrue(status.label.contains("次にキーボードを開いたときに消えます"), "案内が違う: \(status.label)")
