@@ -12,6 +12,10 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
 
     var committed: String { before + after }
 
+    /// Mimics a field in the middle of an autocompletion rewrite (e.g. the Firefox address bar):
+    /// the field has text (hasText stays true), but the text before and after the cursor is momentarily empty
+    var hidesContextDuringCompletion = false
+
     func reset(before: String = "", after: String = "") {
         self.before = before
         self.after = after
@@ -20,6 +24,7 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
 
     /// アプリの側が入力欄を空にする（LINE で送信したときなど）。変換中の文字も一緒に消える
     func clearByHostApp() {
+        hidesContextDuringCompletion = false
         before = ""
         after = ""
         marked = ""
@@ -27,8 +32,8 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
 
     // MARK: - UITextDocumentProxy
 
-    var documentContextBeforeInput: String? { before + marked }
-    var documentContextAfterInput: String? { after }
+    var documentContextBeforeInput: String? { hidesContextDuringCompletion ? "" : before + marked }
+    var documentContextAfterInput: String? { hidesContextDuringCompletion ? "" : after }
     var selectedText: String? { nil }
     var documentInputMode: UITextInputMode? { nil }
     var documentIdentifier = UUID()
