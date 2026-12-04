@@ -107,13 +107,17 @@ final class KeyboardBackupTests: XCTestCase {
         KeyboardSettings.wideAlignment = .center
         KeyboardSettings.deleteFlickDistance = KeyboardSettings.defaultDeleteFlickDistance
         SnippetStore.save([])
+        UserDictionaryStore.save([])
     }
 
     private func backup(
         kind: String = "keyboard", version: Int = 1, snippets: [String] = ["a"],
-        settings: KeyboardBackup.Settings = .init(accentColor: "34C759", wideAlignment: "leading", deleteFlickDistance: 48)
+        settings: KeyboardBackup.Settings = .init(accentColor: "34C759", wideAlignment: "leading", deleteFlickDistance: 48),
+        words: [KeyboardBackup.Word]? = nil
     ) -> KeyboardBackup {
-        KeyboardBackup(kind: kind, version: version, exportedAt: 1_768_003_200, snippets: snippets, settings: settings)
+        KeyboardBackup(
+            kind: kind, version: version, exportedAt: 1_768_003_200, snippets: snippets, settings: settings, userDictionary: words
+        )
     }
 
     private func decode(_ backup: KeyboardBackup) throws -> KeyboardBackup {
@@ -141,8 +145,110 @@ final class KeyboardBackupTests: XCTestCase {
 
     func testVersion() {
         assertReadError(.notBackup, try decode(backup(version: 0)))
-        assertReadError(.newerVersion, try decode(backup(version: 2)))
+        // 書き出す版は 2（ユーザー辞書を入れた版）。それより新しい版（3 以上）は読まない
+        XCTAssertEqual(KeyboardBackup.currentVersion, 2)
+        assertReadError(.newerVersion, try decode(backup(version: KeyboardBackup.currentVersion + 1)))
+        assertReadError(.newerVersion, try decode(backup(version: 3)))
+        assertReadError(.newerVersion, try decode(backup(version: 99)))
+        // 版 1・版 2 は読める。読んだあとは今の版になる
         XCTAssertEqual(try decode(backup(version: 1)).version, KeyboardBackup.currentVersion)
+        XCTAssertEqual(try decode(backup(version: 2)).version, KeyboardBackup.currentVersion)
+    }
+
+    func testExportedFileUsesCurrentVersion() throws {
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: KeyboardBackup.current().fileData()) as? [String: Any])
+        XCTAssertEqual(object["version"] as? Int, 2)
+    }
+
+    // MARK: - ユーザー辞書
+
+    /// 版 1 のファイル（単語の欄がない）
+    private let version1File = """
+    {"kind":"keyboard","version":1,"exportedAt":1768003200,"snippets":["おはよう"],
+     "settings":{"accentColor":"34C759","wideAlignment":"leading","deleteFlickDistance":48}}
+    """
+
+    func testVersion1FileIsReadWithoutWords() throws {
+        let read = try KeyboardBackup.decode(Data(version1File.utf8))
+        XCTAssertEqual(read.snippets, ["おはよう"])
+        XCTAssertNil(read.userDictionary)
+        XCTAssertEqual(read.settings, .init(accentColor: "34C759", wideAlignment: "leading", deleteFlickDistance: 48))
+        XCTAssertEqual(read.newWordCount(existing: []), 0)
+    }
+
+    /// 版 1 のファイルを読み込んでも、今の単語は消えない
+    func testApplyingVersion1FileKeepsExistingWords() throws {
+        let words = [UserDictionaryEntry(word: "札幌", reading: "さっぽろ")]
+        UserDictionaryStore.save(words)
+        try KeyboardBackup.decode(Data(version1File.utf8)).apply()
+        XCTAssertEqual(UserDictionaryStore.load(), words)
+        XCTAssertEqual(SnippetStore.load().map(\.text), ["おはよう"])
+    }
+
+    func testWordsRoundTripThroughVersion2File() throws {
+        UserDictionaryStore.save([
+            UserDictionaryEntry(word: "札幌市東区", reading: "さっぽろしひがしく"),
+            UserDictionaryEntry(word: "ラーメン", reading: "らーめん"),
+        ])
+        let file = try KeyboardBackup.current().fileData()
+        let read = try KeyboardBackup.decode(file)
+        XCTAssertEqual(read.userDictionary, [
+            .init(word: "札幌市東区", reading: "さっぽろしひがしく"), .init(word: "ラーメン", reading: "らーめん"),
+        ])
+        // ID は書き出さない
+        let json = try XCTUnwrap(String(data: file, encoding: .utf8))
+        XCTAssertFalse(json.contains("\"id\""), "単語に ID を入れない")
+        // 別の端末（空の状態）に読み込む
+        UserDictionaryStore.save([])
+        XCTAssertEqual(read.newWordCount(existing: []), 2)
+        read.apply()
+        let loaded = UserDictionaryStore.load()
+        XCTAssertEqual(loaded.map(\.word), ["札幌市東区", "ラーメン"])
+        XCTAssertEqual(loaded.map(\.reading), ["さっぽろしひがしく", "らーめん"])
+    }
+
+    func testApplyAddsOnlyNewWordsAndKeepsExistingOnes() throws {
+        let existing = UserDictionaryEntry(word: "札幌", reading: "さっぽろ")
+        UserDictionaryStore.save([existing])
+        let read = try decode(backup(version: 2, words: [.init(word: "札幌", reading: "さっぽろ"), .init(word: "函館", reading: "はこだて")]))
+        XCTAssertEqual(read.newWordCount(existing: UserDictionaryStore.load()), 1)
+        read.apply()
+        XCTAssertEqual(UserDictionaryStore.load().map(\.word), ["札幌", "函館"])
+        XCTAssertEqual(UserDictionaryStore.load().first, existing)
+        // 2 回読み込んでも増えない
+        read.apply()
+        XCTAssertEqual(UserDictionaryStore.load().map(\.word), ["札幌", "函館"])
+        XCTAssertEqual(read.newWordCount(existing: UserDictionaryStore.load()), 0)
+    }
+
+    func testEmptyWordListInVersion2FileKeepsExistingWords() throws {
+        UserDictionaryStore.save([UserDictionaryEntry(word: "札幌", reading: "さっぽろ")])
+        try decode(backup(version: 2, words: [])).apply()
+        XCTAssertEqual(UserDictionaryStore.load().map(\.word), ["札幌"])
+    }
+
+    func testBadWordsInFileAreDropped() throws {
+        let read = try decode(backup(version: 2, words: [
+            .init(word: "良い", reading: "よい"),
+            .init(word: "", reading: "あ"),
+            .init(word: "英字", reading: "abc"),
+            .init(word: "良い", reading: "よい"),
+            .init(word: "ラーメン", reading: "ラーメン"),
+            .init(word: "改行\nあり", reading: "あ"),
+        ]))
+        XCTAssertEqual(read.userDictionary, [.init(word: "良い", reading: "よい"), .init(word: "ラーメン", reading: "らーめん")])
+    }
+
+    func testTooManyWordsIsNotBackup() throws {
+        let words = (0...UserDictionary.maxEntries).map { KeyboardBackup.Word(word: "w\($0)", reading: "あ") }
+        assertReadError(.notBackup, try decode(backup(version: 2, words: words)), "単語が多すぎる")
+        XCTAssertEqual(
+            try decode(backup(version: 2, words: Array(words.dropLast()))).userDictionary?.count, UserDictionary.maxEntries
+        )
+    }
+
+    func testNewerVersionWithWordsIsRejected() {
+        assertReadError(.newerVersion, try decode(backup(version: 3, words: [.init(word: "札幌", reading: "さっぽろ")])))
     }
 
     func testLimits() throws {
