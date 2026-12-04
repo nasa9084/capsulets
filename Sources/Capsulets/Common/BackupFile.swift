@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// データを 1 つの JSON ファイルに書き出す・読み込むための共通の部品（ごはんくじ・キーボード）。
-/// 別のアプリへデータを引き継ぐときに使う（アプリが違うと、互いの保存先は読めないため）
+/// Common building blocks for writing data out to, and reading it from, a single JSON file (Gohan Kuji and the keyboard).
+/// Used when carrying data over to another app (different apps cannot read each other's storage)
 enum BackupFile {
     enum ReadError: LocalizedError {
         case tooLarge
@@ -18,9 +18,9 @@ enum BackupFile {
         }
     }
 
-    /// 「ファイル」で選んだファイルを読む。大きすぎるファイルは、読む前に断る（メモリを使い切って落ちないように）
+    /// Read a file chosen in "Files". Files that are too large are rejected before reading (so the app does not run out of memory and crash)
     static func read(_ url: URL, maxSize: Int) throws -> Data {
-        // 「ファイル」で選んだ、アプリの外にあるファイルを読むための手続き
+        // The procedure for reading a file outside the app that was chosen in "Files"
         let isScoped = url.startAccessingSecurityScopedResource()
         defer {
             if isScoped {
@@ -30,12 +30,12 @@ enum BackupFile {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= maxSize else { throw ReadError.tooLarge }
         let data = try Data(contentsOf: url)
-        // 大きさを取れなかったときのために、読んだあとにも確かめる
+        // In case the size could not be obtained, check again after reading
         guard data.count <= maxSize else { throw ReadError.tooLarge }
         return data
     }
 
-    /// 書き出すファイルの名前（例: capsulets-keyboard-2026-12-01.json）
+    /// The name of the exported file (example: capsulets-keyboard-2026-12-01.json)
     static func filename(_ name: String, date: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -50,7 +50,7 @@ enum BackupFile {
     }
 }
 
-/// 「ファイル」に JSON を書き出すための入れ物
+/// A container for exporting JSON to "Files"
 struct JSONBackupDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.json]
 

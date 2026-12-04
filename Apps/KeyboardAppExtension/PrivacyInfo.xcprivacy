@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
 <plist version="1.0">
-<!-- プライバシーマニフェスト（キーボード拡張機能）。CA92.1: 拡張機能だけが読む UserDefaults（フリック / QWERTY、最近使った絵文字）。1C8F.1: アプリと同じ App Group の UserDefaults（定型文・設定・ログの状態） -->
+<!-- Privacy manifest (keyboard extension). CA92.1: UserDefaults read only by the extension (flick / QWERTY, recently used emoji). 1C8F.1: UserDefaults in the same App Group as the app (snippets, settings, log state) -->
 <dict>
-	<!-- 追跡（トラッキング）はしない。通信するコードも入っていない -->
+	<!-- No tracking. No networking code is included either -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- 端末の外に送るデータは無い（App Store の「収集」には当たらない） -->
+	<!-- No data is sent off the device (nothing counts as "collection" for the App Store) -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>

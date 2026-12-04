@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// QWERTY 配列のキー。英語と数字記号を切り替えて使う（日本語入力はフリック配列で行う）
+/// QWERTY layout keys. Switch between English and numbers/symbols (Japanese input is done with the flick layout)
 struct QwertyKeys: View {
     @ObservedObject var state: KeyboardState
-    /// キーを並べる領域の幅
+    /// Width of the area where keys are laid out
     let width: CGFloat
 
     private var spacing: CGFloat { KeyboardView.spacing }
-    /// 文字キー 1 つの幅（1 段に 10 個）
+    /// Width of one character key (10 per row)
     private var unit: CGFloat { (width - spacing * 9) / 10 }
-    /// 一番下の段の機能キー（切り替え・地球儀・改行）の幅
+    /// Width of the function keys in the bottom row (switch, globe, return)
     private var bottomSideWidth: CGFloat { unit * 1.25 }
 
     private static let letters = [
@@ -30,7 +30,7 @@ struct QwertyKeys: View {
         ],
     ]
 
-    /// 「.」キーのフリック。[中央, 左, 上, 右, 下]
+    /// Flick of the "." key. [center, left, up, right, down]
     private static let periodFlicks = [".", ",", ":", "", ";"]
 
     private var rows: [[String]] {
@@ -82,7 +82,7 @@ struct QwertyKeys: View {
                 ) {
                     Text("space").font(.system(size: 16))
                 }
-                // 矢印 2 つは、すき間を詰めてひとまとまりに見せる
+                // Close up the gap between the two arrows so they look like one unit
                 HStack(spacing: 1) {
                     FunctionKey(label: .symbol("arrow.left"), id: "cursor-left") { state.moveCursor(-1) }
                     FunctionKey(label: .symbol("arrow.right"), id: "cursor-right") { state.moveCursor(1) }
@@ -98,8 +98,8 @@ struct QwertyKeys: View {
         HStack(spacing: spacing) {
             ForEach(keys, id: \.self) { key in
                 if key == ".", state.tab != .number {
-                    // 英字のページの「.」だけ、フリックでよく使う記号を打てる。
-                    // 右端のキーなので、右フリックは使わない（伸びた表示が画面の外に出る）
+                    // Only the "." on the letter page can type commonly used symbols by flicking.
+                    // It is the rightmost key, so right-flick is not used (the extended display would go off screen)
                     FlickKey(labels: Self.periodFlicks, flick: state.flick) {
                         state.inputQwerty($0)
                     }
@@ -113,7 +113,7 @@ struct QwertyKeys: View {
         }
     }
 
-    /// 3 段目の左端。文字のときはシフト、数字記号のときは記号のページ切り替え
+    /// Left end of the third row. Shift for letters, page switch of symbols for numbers/symbols
     @ViewBuilder private var modeKey: some View {
         if state.tab == .number {
             FunctionKey(label: .text(state.symbolPage == 0 ? "#+=" : "123")) { state.toggleSymbolPage() }
@@ -131,7 +131,7 @@ struct QwertyKeys: View {
     }
 }
 
-/// タップで 1 文字入れるキー。押している間、上に伸びて文字を大きく見せる
+/// A key that enters one character on tap. While pressed, it extends upward to show the character large
 struct LetterKey: View {
     let label: String
     let flick: FlickModel
@@ -144,7 +144,7 @@ struct LetterKey: View {
             }
             .foregroundStyle(Color.primary)
             .accessibilityHidden(true)
-            // タッチは UIKit で受ける（KeyTouch.swift）。読み上げとテストからは、このキー 1 つとして見える
+            // Touches are received with UIKit (KeyTouch.swift). To accessibility and tests, this looks like a single key
             .overlay {
                 KeyTouchSurface(
                     identifier: "key-\(label)",

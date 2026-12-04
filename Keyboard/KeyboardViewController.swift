@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// キーボード拡張機能の入口。SwiftUI のキーボード画面を載せる
+/// The keyboard extension's entry point. Hosts the SwiftUI keyboard screen
 final class KeyboardViewController: UIInputViewController {
     private let state = KeyboardState()
-    /// キーボードの画面。閉じたあとも iOS 側に残ることがあるので、終了時に中身を空にして state を手放す
+    /// The keyboard screen. It may remain on the iOS side after closing, so on termination empty its contents and release the state
     private var host: UIHostingController<AnyView>?
-    /// 読み込んでから表示されるまでの時間を測る
+    /// Measure the time from loading to display
     private var loadedAt = Date()
 
     override func viewDidLoad() {
@@ -16,11 +16,11 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardLog.add("読み込み（フルアクセス: \(hasFullAccess ? "オン" : "オフ")）")
         state.controller = self
 
-        // 中身は表示の直前に入れる（iOS は表示しないキーボードを作って残しておくことがあるので、その分を軽くする）
+        // Put the contents in right before display (iOS may create and keep keyboards that are never shown, so keep that lightweight)
         let host = UIHostingController(rootView: AnyView(EmptyView()))
         self.host = host
         host.view.backgroundColor = .clear
-        // iOS がキーボードの上端に取る余白（セーフエリア）の分、中身が下がらないようにする
+        // Keep the contents from being pushed down by the margin (safe area) iOS takes at the top of the keyboard
         host.safeAreaRegions = []
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addChild(host)
@@ -33,7 +33,7 @@ final class KeyboardViewController: UIInputViewController {
         ])
         host.didMove(toParent: self)
 
-        // 高さは自分で決める（iOS の既定の高さに引き伸ばされないようにする）
+        // Decide the height ourselves (so it is not stretched to iOS's default height)
         (view as? UIInputView)?.allowsSelfSizing = true
         let height = view.heightAnchor.constraint(equalToConstant: KeyboardView.totalHeight)
         height.priority = UILayoutPriority(999)
@@ -61,8 +61,8 @@ final class KeyboardViewController: UIInputViewController {
         stopDelayingTouches()
     }
 
-    /// iOS は画面の端のジェスチャー（戻るスワイプなど）を見分けるために、端の近くのタッチをしばらく届けない。
-    /// そのあいだに指を離すと「押した」が遅れて届き、左端の候補やキーの反応が悪くなるので、待たせないようにする
+    /// To distinguish gestures at the screen edge (such as the swipe-back), iOS withholds touches near the edge for a while.
+    /// If the finger lifts during that time, the "press" arrives late and the left-edge candidate and keys respond poorly, so keep it from delaying them
     private func stopDelayingTouches() {
         guard let recognizers = view.window?.gestureRecognizers else { return }
         var changed = 0
@@ -77,7 +77,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
-        // 警告は残っているキーボードの数だけ同時に届くので、ログは全体で 5 秒に 1 回にする
+        // A warning arrives simultaneously for as many keyboards as remain, so log only once every 5 seconds overall
         if Date().timeIntervalSince(Self.lastMemoryWarningLog) > 5 {
             Self.lastMemoryWarningLog = Date()
             KeyboardLog.add("⚠️ iOS からメモリ不足の警告")
@@ -86,13 +86,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private static var lastMemoryWarningLog = Date.distantPast
-    /// いま表示されているキーボードの数
+    /// The number of keyboards currently displayed
     private static var visibleCount = 0
-    /// 閉じたときにメモリがこれを超えていたら、キーボードを終了して次回まっさらな状態で起動し直す（上限は約 150MB）
+    /// If memory exceeds this at close, terminate the keyboard so it relaunches clean next time (the limit is about 150MB)
     private static let restartThresholdMB: Double = 90
     private var isShowingKeyboard = false
 
-    /// 入力欄の中身がアプリ側で変わったとき（送信して欄が空になったときなど）
+    /// When the text field's contents change on the app's side (for example, the field is emptied after sending)
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
         state.handleExternalTextChange()
@@ -100,7 +100,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        // ホームボタンのない機種では地球儀キーを iOS が下に出すので、自前では出さない
+        // On devices without a home button iOS shows the globe key below, so we do not show our own
         if state.needsGlobeKey != needsInputModeSwitchKey {
             state.needsGlobeKey = needsInputModeSwitchKey
         }
@@ -109,7 +109,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         KeyboardLog.add("閉じる")
-        // 入力途中でキーボードが閉じたら、ひらがなのまま確定する
+        // If the keyboard closes while composing, commit as hiragana
         state.commitAsIs()
     }
 
@@ -118,7 +118,7 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardLog.add("閉じた（生きている数: \(KeyboardState.liveCount)）")
         KeyTouchStats.flush()
         state.releaseMemory(reason: "閉じた", includingConverter: false)
-        // 閉じたあとも iOS がこの画面を残すことがあるので、SwiftUI の中身を外しておく
+        // iOS may keep this screen after closing, so detach the SwiftUI contents
         if isShowingKeyboard {
             isShowingKeyboard = false
             Self.visibleCount = max(0, Self.visibleCount - 1)
@@ -128,8 +128,8 @@ final class KeyboardViewController: UIInputViewController {
         Self.restartIfMemoryIsHigh()
     }
 
-    /// メモリが増えすぎていたら、表示中のキーボードがないのを確かめてからプロセスを終了する。
-    /// 次にキーボードを開くと iOS がまっさらな状態で起動し直すので、入力中に強制終了されるより安全
+    /// If memory has grown too much, make sure no keyboard is displayed and then terminate the process.
+    /// iOS relaunches it clean the next time a keyboard opens, which is safer than being force-killed while typing
     private static func restartIfMemoryIsHigh() {
         guard let mb = KeyboardLog.memoryMB(), mb > restartThresholdMB else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -145,8 +145,8 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// SwiftUI の中身を空にして、すぐに反映させる。
-    /// rootView を変えただけでは、画面に出ていないビューには反映が遅れ、古い画面の木（state を握っている）が残ることがある
+    /// Empty the SwiftUI contents and have it take effect immediately.
+    /// Merely changing rootView can be slow to take effect for views not on screen, leaving the old view tree (which holds the state) behind
     private func clearContent() {
         guard let host else { return }
         host.rootView = AnyView(EmptyView())
@@ -154,7 +154,7 @@ final class KeyboardViewController: UIInputViewController {
         host.view.layoutIfNeeded()
     }
 
-    /// 入力欄が求めるキーボードの種類（電話番号の欄などでは iOS が標準のキーボードに切り替えることがある）
+    /// The kind of keyboard the text field asks for (iOS may switch to the standard keyboard for fields such as phone numbers)
     private static func keyboardTypeName(_ type: UIKeyboardType) -> String {
         switch type {
         case .default: "標準"
@@ -175,15 +175,15 @@ final class KeyboardViewController: UIInputViewController {
 
     deinit {
         KeyboardLog.add("終了")
-        // 画面（SwiftUI）が state を握ったまま残ると、変換エンジンごとメモリに残り続ける。
-        // 画面の中身を空にし、state が持っている大きなものも先に手放しておく
+        // If the screen (SwiftUI) stays alive holding the state, the conversion engine stays in memory with it.
+        // Empty the screen's contents and release the large things the state holds first
         MainActor.assumeIsolated {
-            // 「閉じた」を通らずに終了することがあるので、表示中の数をここでも戻す
+            // Termination can happen without going through "closed", so restore the displayed count here too
             if isShowingKeyboard {
                 Self.visibleCount = max(0, Self.visibleCount - 1)
             }
             clearContent()
-            // 画面から SwiftUI の入れ物ごと外す。iOS がこのキーボードの画面を残しても、中身（state を握る画面の木）は残さない
+            // Detach the SwiftUI container itself from the screen. Even if iOS keeps this keyboard screen, do not leave the contents (the view tree holding the state)
             if let host {
                 host.willMove(toParent: nil)
                 host.view.removeFromSuperview()

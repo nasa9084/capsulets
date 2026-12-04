@@ -3,14 +3,14 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import SwiftUI
 import UIKit
 
-/// キーボードの状態と入力の処理。かな漢字変換は AzooKeyKanaKanjiConverter に任せる
+/// Keyboard state and input handling. Kana-kanji conversion is left to AzooKeyKanaKanjiConverter
 final class KeyboardState: ObservableObject {
     enum Tab {
         case kana
         case english
         case number
 
-        /// 切り替えキーに出す名前
+        /// The name shown on the switch key
         var title: String {
             switch self {
             case .kana: "あいう"
@@ -20,35 +20,35 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// キーの配列。地球儀キーで切り替える
+    /// The key layout. Switched with the globe key
     enum Layout: String {
         case flick
         case qwerty
     }
 
-    /// QWERTY のシフトの状態
+    /// QWERTY shift state
     enum Shift {
         case off
-        /// 次の 1 文字だけ大文字
+        /// Capitalize only the next character
         case once
-        /// 大文字のまま
+        /// Stay capitalized
         case locked
     }
 
     private static let layoutKey = "keyboard.layout"
 
     @Published var tab: Tab = .kana
-    /// 最後に使っていた配列を次回も使う
+    /// Use the layout that was last used next time too
     @Published private(set) var layout =
         Layout(rawValue: UserDefaults.standard.string(forKey: layoutKey) ?? "") ?? .flick
     @Published private(set) var shift: Shift = .off
-    /// QWERTY の数字記号のページ（0: 数字, 1: 記号）
+    /// Page of QWERTY numbers and symbols (0: numbers, 1: symbols)
     @Published private(set) var symbolPage = 0
 
     init() {
         Self.liveCount += 1
         KeyboardLog.add("状態を作成（生きている数: \(Self.liveCount)）")
-        // QWERTY には日本語がないので、英語から始める
+        // QWERTY has no Japanese, so start with English
         if layout == .qwerty {
             tab = .english
         }
@@ -61,32 +61,32 @@ final class KeyboardState: ObservableObject {
     @Published var needsGlobeKey = false
     @Published private(set) var candidates: [Candidate] = []
     @Published private(set) var isComposing = false
-    /// フリックの表示・候補の選択・確定キーの色（アプリの設定から読む）
+    /// Flick display, candidate selection, and confirm key colors (read from the app's settings)
     @Published private(set) var accent = Color(hex: KeyboardSettings.accentColor)
-    /// 広い画面でキーボードを寄せる位置
+    /// Where to place the keyboard on wide screens
     @Published private(set) var wideAlignment = KeyboardSettings.wideAlignment
-    /// 変換候補をキーボード全体に広げて出しているか（入力中に「変換」キーで開く）
+    /// Whether the conversion candidates are spread over the whole keyboard (opened with the "convert" key while typing)
     @Published private(set) var isCandidatePanelOpen = false
-    /// 「変換」「次候補」で選んでいる候補
+    /// The candidate selected with "convert" / "next candidate"
     @Published private(set) var selectedCandidate: Int?
-    /// 入力中の文字と、そのうち変換する範囲（候補の一覧の上に出す）
+    /// The text being typed and the range of it to convert (shown above the candidate list)
     @Published private(set) var composingText = ""
     @Published private(set) var targetText = ""
 
-    /// 押している最中のキーの表示用
+    /// For displaying the key being pressed
     let flick = FlickModel()
-    /// 英単語の補完の候補（QWERTY の英字で、単語を打っている間だけ出す）
+    /// English word completion candidates (QWERTY letters; shown only while typing a word)
     @Published private(set) var completions: [String] = []
-    /// 打ちかけの英単語
+    /// The English word being typed
     private var englishWord = ""
     private var didInsertSpaceAfterCompletion = false
-    /// 「:」のあとに打っている絵文字の名前（nil は打っていない）
+    /// The emoji name being typed after ":" (nil when not typing one)
     private var emojiQuery: String?
-    /// 候補バーに出している、名前に合う絵文字
+    /// Emoji matching the name, shown in the candidate bar
     private var emojiMatches: [EmojiNames.Entry] = []
     private let textChecker = UITextChecker()
 
-    /// 候補バーに出す文字。入力中は変換候補、そうでなければ英単語の補完
+    /// Characters shown in the candidate bar. Conversion candidates while composing, otherwise English word completions
     var barItems: [String] {
         isComposing ? candidates.map(\.text) : completions
     }
@@ -100,20 +100,20 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// 絵文字の一覧
+    /// The emoji list
     let emoji = EmojiModel()
     @Published private(set) var isEmojiVisible = false
-    /// 地球儀キーの長押しで出す定型文リスト
+    /// The snippet list shown by long-pressing the globe key
     let snippetMenu = SnippetMenuModel()
 
     weak var controller: UIInputViewController?
 
-    /// テストのときに、本物の入力欄の代わりに使うもの
+    /// What to use in place of a real text field during tests
     var proxyOverride: (any UITextDocumentProxy)?
 
     private var proxy: (any UITextDocumentProxy)? { proxyOverride ?? controller?.textDocumentProxy }
-    /// 変換エンジン。辞書の読み込みが走るので最初の入力まで作らない。
-    /// 作り直すたびに辞書を読み直してメモリが増えていくので、プロセスの中で 1 つだけ作って使い回す
+    /// The conversion engine. Loading the dictionary runs, so do not create it until the first input.
+    /// Recreating it reloads the dictionary each time and memory grows, so create just one per process and reuse it
     private static var sharedConverter: KanaKanjiConverter?
     private var converterStorage: KanaKanjiConverter? {
         get { Self.sharedConverter }
@@ -128,16 +128,16 @@ final class KeyboardState: ObservableObject {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         KeyboardLog.add("変換エンジンの準備完了（\(Int(Date().timeIntervalSince(start) * 1000))ms）")
         converterStorage = converter
-        // 新しく作った変換エンジンには、まだユーザー辞書が入っていない
+        // A newly created conversion engine does not yet have the user dictionary
         Self.importedUserDictionary = nil
         syncUserDictionary()
         return converter
     }
 
-    /// いま生きている KeyboardState の数。init で増やし、deinit で減らす（ログとテストで、閉じた画面が残っていないかを確かめる）
+    /// The number of KeyboardState instances currently alive. Incremented in init and decremented in deinit (so logs and tests can check that closed screens are not left behind)
     private(set) static var liveCount = 0
 
-    /// キーボードが終了するときに、大きなものをすべて手放す（この state が何かに握られたまま残っても、メモリは空く）
+    /// When the keyboard terminates, release everything large (memory is freed even if this state remains held by something)
     func tearDown() {
         if isComposing {
             converterStorage?.stopComposition()
@@ -147,14 +147,14 @@ final class KeyboardState: ObservableObject {
         candidates = []
         completions = []
         emoji.releaseCache()
-        // 表示用のモデルが、キーの処理（この state を握る）を持ったまま残らないようにする
+        // Make sure the display model does not stay around holding the key handling (which holds this state)
         flick.reset()
         snippetMenu.hide()
         controller = nil
     }
 
-    /// 入力中でなければ、変換エンジンと作り直せるキャッシュを手放してメモリを空ける
-    /// 変換エンジンはメモリ不足の警告のときだけ手放す（閉じるたびに手放すと、作り直しでかえって増える）
+    /// When not composing, release the conversion engine and recreatable caches to free memory
+    /// Release the conversion engine only on a low-memory warning (releasing it on every close would make memory grow from recreating it)
     func releaseMemory(reason: String, includingConverter: Bool) {
         if !isEmojiVisible {
             emoji.releaseCache()
@@ -171,7 +171,7 @@ final class KeyboardState: ObservableObject {
     }
     private var composing = ComposingText()
 
-    /// 学習データの保存先（キーボード拡張機能自身の領域。フルアクセスなしで書ける）
+    /// Where learning data is saved (the keyboard extension's own area; writable without Full Access)
     static let learningDirectory = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("KanaKanji", isDirectory: true)
@@ -189,12 +189,12 @@ final class KeyboardState: ObservableObject {
             sharedContainerURL: directory,
             textReplacer: .withDefaultEmojiDictionary(),
             specialCandidateProviders: KanaKanjiConverter.defaultSpecialCandidateProviders,
-            zenzaiMode: .off, // Zenzai（ニューラル変換）を試すときはここを切り替える
+            zenzaiMode: .off, // Switch here when trying Zenzai (neural conversion)
             metadata: .init(versionString: "Capsulets Keyboard")
         )
     }()
 
-    /// キーボードが出るたびに、アプリで変えた設定を読み直す
+    /// Each time the keyboard appears, reload the settings changed in the app
     func reloadSettings() {
         refreshClipboard()
         let color = Color(hex: KeyboardSettings.accentColor)
@@ -210,15 +210,15 @@ final class KeyboardState: ObservableObject {
         resetLearningIfRequested()
     }
 
-    // MARK: - ユーザー辞書
+    // MARK: - User dictionary
 
-    /// アプリで登録した単語（キーボードが出るたびに読み直す）
+    /// Words registered in the app (reloaded each time the keyboard appears)
     private static var userDictionary: [UserDictionaryEntry] = []
-    /// いまの変換エンジンに入れてある単語（変わっていなければ入れ直さない）
+    /// The words already put into the current conversion engine (not re-added if unchanged)
     private static var importedUserDictionary: [UserDictionaryEntry]?
 
-    /// 登録した単語を変換エンジンに入れる。変換エンジンをまだ作っていなければ、作ったときに入れる
-    /// （ユーザー辞書のために辞書を読み込むことはしない）
+    /// Put the registered words into the conversion engine. If the engine has not been created yet, they are put in when it is created
+    /// (the dictionary is not loaded just for the user dictionary)
     private func syncUserDictionary() {
         guard let converter = converterStorage, Self.importedUserDictionary != Self.userDictionary else { return }
         converter.importDynamicUserDictionary(Self.dicdata(for: Self.userDictionary))
@@ -226,17 +226,17 @@ final class KeyboardState: ObservableObject {
         KeyboardLog.add("ユーザー辞書を読み込んだ（\(Self.userDictionary.count)語）")
     }
 
-    /// 変換エンジンに渡す形。品詞は固有名詞、重みは azooKey 本体のユーザー辞書と同じ（-5）にする。
-    /// よみと完全に同じ読みを打ったときの変換候補と、よみの途中まで打ったときの予測の候補に出る
+    /// The form passed to the conversion engine. The part of speech is proper noun and the weight is the same as azooKey's own user dictionary (-5).
+    /// They appear as conversion candidates when exactly the reading is typed, and as prediction candidates when part of the reading is typed
     static func dicdata(for entries: [UserDictionaryEntry]) -> [DicdataElement] {
         UserDictionary.converterEntries(entries).map {
             DicdataElement(word: $0.word, ruby: $0.katakanaReading, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -5)
         }
     }
 
-    // MARK: - 学習を消す
+    // MARK: - Clearing learning
 
-    /// アプリで「学習を消す」が押されていたら、学習を消す（キーボードが出るたび、入力中でないときに見る）
+    /// If "Clear learning" was pressed in the app, clear the learning (checked each time the keyboard appears, when not composing)
     private func resetLearningIfRequested() {
         let defaults = UserDefaults.standard
         let handled = defaults.double(forKey: LearningReset.handledKey)
@@ -244,13 +244,13 @@ final class KeyboardState: ObservableObject {
         guard LearningReset.shouldReset(requested: requested, handled: handled > 0 ? handled : nil, isComposing: isComposing),
               let requested
         else { return }
-        // 変換エンジンが学習を覚えたままだと、あとでファイルに書き戻すので、エンジンの中も消す
+        // If the conversion engine keeps what it learned, it writes it back to the file later, so clear inside the engine too
         converterStorage?.resetMemory()
         do {
             let removed = try LearningReset.removeLearningFiles(in: Self.learningDirectory)
             KeyboardLog.add("変換の学習を消した（ファイル \(removed)個）")
         } catch {
-            // 消せなかったら、次にキーボードが出たときにもう一度試す。ずっと失敗するときは、決まった回数であきらめる
+            // If clearing failed, try again the next time the keyboard appears. If it keeps failing, give up after a fixed number of attempts
             let attempts = defaults.integer(forKey: LearningReset.attemptsKey) + 1
             defaults.set(attempts, forKey: LearningReset.attemptsKey)
             let code = (error as NSError).code
@@ -265,27 +265,27 @@ final class KeyboardState: ObservableObject {
         LearningReset.markDone(requested)
     }
 
-    // MARK: - タイプ音
+    // MARK: - Typing sounds
 
-    /// iOS 標準キーボードと同じシステム音
+    /// The same system sounds as the standard iOS keyboard
     enum KeySound: SystemSoundID {
-        /// 文字キー
+        /// Character keys
         case input = 1104
-        /// 削除キー
+        /// Delete key
         case delete = 1155
-        /// 空白・改行・切り替えなどの機能キー
+        /// Function keys such as space, return, and switch
         case function = 1156
     }
 
-    /// タイプ音を鳴らす。キーボード拡張機能では「フルアクセスを許可」がオンのときだけ鳴らせる
+    /// Play a typing sound. A keyboard extension can play it only when "Allow Full Access" is on
     func playSound(_ sound: KeySound) {
         guard controller?.hasFullAccess == true else { return }
         AudioServicesPlaySystemSound(sound.rawValue)
     }
 
-    // MARK: - キーからの入力
+    // MARK: - Input from keys
 
-    /// かな・句読点など、変換の対象になる文字
+    /// Characters subject to conversion, such as kana and punctuation
     func inputKana(_ text: String) {
         playSound(.input)
         resetCompletion()
@@ -293,7 +293,7 @@ final class KeyboardState: ObservableObject {
         refresh()
     }
 
-    /// 数字・記号など、そのまま入れる文字
+    /// Characters entered as is, such as digits and symbols
     func inputDirect(_ text: String) {
         playSound(.input)
         resetCompletion(keepsEmojiQuery: true)
@@ -305,7 +305,7 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// フリックの英字キー。シフト中の大文字はキーの側で付けてあるので、そのまま入れてシフトを戻す
+    /// Flick letter keys. Uppercase while shifted is already applied on the key side, so enter it as is and reset the shift
     func inputFlickEnglish(_ text: String) {
         inputDirect(text)
         if shift == .once {
@@ -313,14 +313,14 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// 定型文を入れる。入力中なら、ひらがなのまま確定してから入れる
-    // MARK: - クリップボード
+    /// Enter a snippet. If composing, commit as hiragana first and then enter it
+    // MARK: - Clipboard
 
-    /// クリップボードに文字があって、読める（フルアクセスがオン）か。
-    /// 中身を読むと iOS が確認を出すことがあるので、ここでは「文字があるか」だけを見る
+    /// Whether the clipboard has text and it is readable (Full Access is on).
+    /// Reading the contents can make iOS show a confirmation, so here we only check "whether there is text"
     @Published private(set) var canInsertClipboard = false
 
-    /// テストのときに、フルアクセスがオンかどうかを決めるもの
+    /// What decides whether Full Access is on during tests
     var hasFullAccessOverride: Bool?
 
     func refreshClipboard() {
@@ -331,7 +331,7 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// クリップボードの文字を、キーで打ったのと同じように入力する（貼り付けできない欄でも入る）
+    /// Enter the clipboard's text as if typed with the keys (it goes in even in fields that do not allow pasting)
     func insertClipboard() {
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
             refreshClipboard()
@@ -350,8 +350,8 @@ final class KeyboardState: ObservableObject {
         proxy?.insertText(snippet.text)
     }
 
-    /// 切り替えキーを押したときの次のタブ。
-    /// フリックは 日本語 → 英語 → 数字 → 日本語、QWERTY は日本語がなく 英語 ⇄ 数字
+    /// The next tab when the switch key is pressed.
+    /// Flick goes Japanese → English → Numbers → Japanese; QWERTY has no Japanese, so it is English ⇄ Numbers
     var nextTab: Tab {
         switch tab {
         case .kana: .english
@@ -362,7 +362,7 @@ final class KeyboardState: ObservableObject {
 
     func switchTab() {
         playSound(.function)
-        // 「:」と名前でページを行き来するので、絵文字の名前の入力は続ける
+        // Pages move back and forth between ":" and the name, so keep the emoji name input going
         resetCompletion(keepsEmojiQuery: true)
         commitAsIs()
         tab = nextTab
@@ -370,20 +370,20 @@ final class KeyboardState: ObservableObject {
         symbolPage = 0
     }
 
-    /// フリックと QWERTY を切り替える
+    /// Switch between flick and QWERTY
     func toggleLayout() {
         playSound(.function)
         resetCompletion()
         commitAsIs()
         layout = layout == .flick ? .qwerty : .flick
-        // QWERTY は英語から、フリックは日本語から始める
+        // QWERTY starts with English, flick starts with Japanese
         tab = layout == .flick ? .kana : .english
         shift = .off
         symbolPage = 0
         UserDefaults.standard.set(layout.rawValue, forKey: Self.layoutKey)
     }
 
-    // MARK: - 絵文字
+    // MARK: - Emoji
 
     func openEmoji() {
         playSound(.function)
@@ -407,11 +407,11 @@ final class KeyboardState: ObservableObject {
 
     // MARK: - QWERTY
 
-    /// QWERTY の文字キー。打った文字をそのまま入れる
+    /// QWERTY letter keys. Enter the typed character as is
     func inputQwerty(_ key: String) {
         let text = shift == .off ? key : key.uppercased()
         let word = englishWord
-        // 補完で入れた空白のすぐあとに句読点を打ったら、空白を取り除く（"word ." にしない）
+        // If punctuation is typed right after a space inserted by completion, remove the space (do not produce "word .")
         if didInsertSpaceAfterCompletion, ".,?!:;".contains(key) {
             proxy?.deleteBackward()
         }
@@ -425,14 +425,14 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    // MARK: - 英単語の補完（QWERTY の英字）
+    // MARK: - English word completion (QWERTY letters)
 
-    /// 補完の候補をタップしたとき。打ちかけの単語を候補に置き換えて、空白を入れる
+    /// When a completion candidate is tapped. Replace the word being typed with the candidate and insert a space
     func tapCompletion(_ index: Int) {
         guard completions.indices.contains(index) else { return }
         playSound(.function)
         if emojiMatches.indices.contains(index), let query = emojiQuery {
-            // 「:名前」を絵文字に置き換える
+            // Replace ":name" with the emoji
             let emoji = emojiMatches[index].emoji
             for _ in 0..<(query.count + 1) {
                 proxy?.deleteBackward()
@@ -463,9 +463,9 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// iOS の辞書から、打ちかけの単語の続きと、つづり間違いの直し方の候補を取る
+    /// From the iOS dictionary, get the possible continuations of the word being typed and candidate corrections for misspellings
     private func updateCompletions() {
-        // 「:名前」を打っている間は、名前に合う絵文字を出す
+        // While typing ":name", show emoji matching the name
         if let query = emojiQuery, query.count >= 2 {
             emojiMatches = EmojiNames.search(query, limit: 40)
                 .filter { EmojiModel.isSupported($0.emoji) }
@@ -488,7 +488,7 @@ final class KeyboardState: ObservableObject {
         if misspelled.location != NSNotFound {
             results += textChecker.guesses(forWordRange: range, in: word, language: "en_US") ?? []
         }
-        // 打った文字の大文字・小文字に合わせる
+        // Match the capitalization of the typed characters
         let isAllUppercase = word.count > 1 && word == word.uppercased()
         let isCapitalized = word.first?.isUppercase == true
         var seen = Set<String>()
@@ -499,13 +499,13 @@ final class KeyboardState: ObservableObject {
             .map { String($0) }
     }
 
-    // MARK: - 絵文字の名前入力（:thinking_face:）
+    // MARK: - Emoji name input (:thinking_face:)
 
-    /// 「:」のあとに打った文字を覚えて、候補バーに名前の合う絵文字を出せるようにする。
-    /// 変換は候補のタップだけで行い、閉じの「:」では変換しない
+    /// Remember the characters typed after ":" so the candidate bar can show emoji matching the name.
+    /// Conversion happens only by tapping a candidate, and the closing ":" does not convert
     private func trackEmojiName(_ text: String) {
         if text == ":" {
-            // 名前を打ったあとの「:」は閉じなので終わり。そうでなければ名前の始まり
+            // A ":" after a name is the close, so it ends. Otherwise it is the start of a name
             emojiQuery = (emojiQuery ?? "").isEmpty ? "" : nil
             return
         }
@@ -514,12 +514,12 @@ final class KeyboardState: ObservableObject {
         let isNameCharacter = lowered.count == 1 && lowered.unicodeScalars.allSatisfy {
             ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" || $0 == "+" || $0 == "-"
         }
-        // 「12:30」のような時刻で候補を出さないよう、数字で始まる名前は対象にしない
+        // Do not offer candidates for times like "12:30", so names starting with a digit are excluded
         let startsWithDigit = query.isEmpty && lowered.first?.isNumber == true
         emojiQuery = isNameCharacter && !startsWithDigit ? query + lowered : nil
     }
 
-    /// カーソルの直前にある英字の並びを、打ちかけの単語として読み直す
+    /// Re-read the run of letters just before the cursor as the word being typed
     private func reloadEnglishWord() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self, !self.isComposing, self.layout == .qwerty, self.tab == .english,
@@ -531,7 +531,7 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// シフトなし → 次の 1 文字だけ大文字 → 大文字のまま → シフトなし
+    /// No shift → capitalize only the next character → stay capitalized → no shift
     func toggleShift() {
         playSound(.function)
         switch shift {
@@ -546,7 +546,7 @@ final class KeyboardState: ObservableObject {
         symbolPage = symbolPage == 0 ? 1 : 0
     }
 
-    /// 直前の文字を「小書き → 濁点 → 半濁点」の順に切り替える
+    /// Cycle the previous character in the order "small → dakuten → handakuten"
     func modifyLastCharacter() {
         playSound(.input)
         guard isComposing,
@@ -564,13 +564,13 @@ final class KeyboardState: ObservableObject {
             proxy?.deleteBackward()
             didInsertSpaceAfterCompletion = false
             if let query = emojiQuery {
-                // 名前を 1 文字戻す。「:」まで消したら名前の入力をやめる
+                // Back the name up by one character. If the ":" is deleted too, stop the name input
                 emojiQuery = query.isEmpty ? nil : String(query.dropLast())
                 updateCompletions()
             }
             if layout == .qwerty, tab == .english {
                 if englishWord.isEmpty {
-                    // 打ちかけの単語を見失っているので、入力欄から読み直す
+                    // We have lost track of the word being typed, so re-read it from the text field
                     reloadEnglishWord()
                 } else {
                     englishWord.removeLast()
@@ -589,7 +589,7 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// カーソルから行頭までを削除する。入力中は、入力中の文字をすべて消す
+    /// Delete from the cursor to the start of the line. While composing, delete all the text being composed
     func deleteToLineStart() {
         playSound(.delete)
         resetCompletion()
@@ -602,11 +602,11 @@ final class KeyboardState: ObservableObject {
         deleteBackwardToLineStart(remainingPasses: 20, previous: nil)
     }
 
-    /// iOS は一度にカーソルの近くの文字しか教えてくれないので、行頭に届くまで少しずつ消す
+    /// iOS only tells us the text near the cursor at a time, so delete bit by bit until the start of the line is reached
     private func deleteBackwardToLineStart(remainingPasses: Int, previous: String?) {
         guard remainingPasses > 0, let proxy, let before = proxy.documentContextBeforeInput else { return }
         if before == previous {
-            // 前回の削除がまだ反映されていない。消しすぎないよう、もう少し待つ
+            // The previous deletion has not been reflected yet. Wait a bit more so as not to delete too much
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                 self?.deleteBackwardToLineStart(remainingPasses: remainingPasses - 1, previous: previous)
             }
@@ -617,7 +617,7 @@ final class KeyboardState: ObservableObject {
         for _ in 0..<line.count {
             proxy.deleteBackward()
         }
-        // 見えていた範囲に改行がなければ、まだ行の途中かもしれないので続きを確かめる
+        // If there was no newline in the visible range, we may still be mid-line, so check further
         if line.count == before.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                 self?.deleteBackwardToLineStart(remainingPasses: remainingPasses - 1, previous: before)
@@ -625,17 +625,17 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// カーソルから行末までを削除する。すでに行末なら、次の改行を 1 つ消す
+    /// Delete from the cursor to the end of the line. If already at the end of the line, delete the next newline
     func deleteToLineEnd() {
         playSound(.delete)
         resetCompletion()
         guard !isComposing, let proxy, let after = proxy.documentContextAfterInput, !after.isEmpty else { return }
         let line = after.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""
         let target = line.isEmpty ? "\n" : String(line)
-        // 前に向かって消す API しかないので、カーソルを後ろへ動かしてから消す
+        // There is only an API for deleting backward, so move the cursor forward and then delete
         proxy.adjustTextPosition(byCharacterOffset: target.utf16.count)
         let count = target.count
-        // カーソルの移動が反映されるのを少し待つ
+        // Wait a little for the cursor movement to be reflected
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let proxy = self?.proxy else { return }
             for _ in 0..<count {
@@ -644,8 +644,8 @@ final class KeyboardState: ObservableObject {
         }
     }
 
-    /// 空白を入れる。入力中なら、ひらがなのまま確定してから入れる
-    /// 入力中は「変換」（候補の一覧を開いて次の候補を選ぶ）、そうでなければ空白
+    /// Insert a space. If composing, commit as hiragana first and then insert it
+    /// While composing it is "convert" (open the candidate list and select the next candidate), otherwise a space
     func space() {
         playSound(.function)
         resetCompletion()
@@ -657,7 +657,7 @@ final class KeyboardState: ObservableObject {
         proxy?.insertText(" ")
     }
 
-    /// 候補の一覧で、次の候補を選ぶ
+    /// In the candidate list, select the next candidate
     func nextCandidate() {
         playSound(.function)
         selectNextCandidate()
@@ -669,7 +669,7 @@ final class KeyboardState: ObservableObject {
         showSelectedCandidate()
     }
 
-    /// 候補の一覧を閉じて、キーに戻る（入力中の文字はそのまま）
+    /// Close the candidate list and go back to the keys (the text being composed stays as is)
     func closeCandidatePanel() {
         playSound(.function)
         isCandidatePanelOpen = false
@@ -677,7 +677,7 @@ final class KeyboardState: ObservableObject {
         refresh()
     }
 
-    /// 選んでいる候補と、その候補に含まれない残りのひらがなを並べて、未確定の文字として見せる
+    /// Show the selected candidate followed by the remaining hiragana not covered by it as the unconfirmed text
     private func showSelectedCandidate() {
         guard let index = selectedCandidate, candidates.indices.contains(index) else { return }
         var rest = composing
@@ -687,7 +687,7 @@ final class KeyboardState: ObservableObject {
         proxy?.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
     }
 
-    /// 入力中は「確定」、そうでなければ改行
+    /// While composing it is "commit", otherwise a newline
     func enter() {
         playSound(.function)
         resetCompletion()
@@ -696,14 +696,14 @@ final class KeyboardState: ObservableObject {
             return
         }
         if let selectedCandidate {
-            // 選んでいる候補で確定する。残りがあれば、候補の一覧のまま続きを変換する
+            // Commit with the selected candidate. If something remains, continue converting it in the candidate list
             choose(selectedCandidate)
         } else {
             commitAsIs()
         }
     }
 
-    /// カーソルを動かす。入力中は、変換する範囲（先頭からカーソルまで）を縮めたり伸ばしたりする
+    /// Move the cursor. While composing, shrink or extend the range to convert (from the start to the cursor)
     func moveCursor(_ offset: Int) {
         playSound(.function)
         resetCompletion()
@@ -713,7 +713,7 @@ final class KeyboardState: ObservableObject {
         }
         let moved = composing.moveCursorFromCursorPosition(count: offset)
         if composing.isAtStartIndex {
-            // 範囲が空になるところまでは縮めない
+            // Do not shrink until the range becomes empty
             _ = composing.moveCursorFromCursorPosition(count: -moved)
             return
         }
@@ -736,15 +736,15 @@ final class KeyboardState: ObservableObject {
         controller?.dismissKeyboard()
     }
 
-    // MARK: - 確定
+    // MARK: - Commit
 
-    /// 候補をタップして確定する
+    /// Tap a candidate to commit
     func tapCandidate(_ index: Int) {
         playSound(.function)
         choose(index)
     }
 
-    /// 学習に残したくない内容を入れる欄か
+    /// Whether this is a field whose contents should not be kept in learning
     private var isSensitiveField: Bool {
         guard let type = proxy?.textContentType ?? nil else { return false }
         let sensitive: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .username]
@@ -756,7 +756,7 @@ final class KeyboardState: ObservableObject {
         let candidate = candidates[index]
         commitMarkedText(as: candidate.text)
         converter.setCompletedData(candidate)
-        // パスワードやカード番号などの欄で選んだ変換は、学習に残さない（予測の候補として後で出てこないように）
+        // Conversions chosen in fields such as passwords and card numbers are not kept in learning (so they do not show up later as predictions)
         if !isSensitiveField {
             converter.updateLearningData(candidate)
         }
@@ -764,13 +764,13 @@ final class KeyboardState: ObservableObject {
         if composing.isEmpty {
             finishComposition()
         } else {
-            // 候補が入力の途中までだったときは、残りで変換を続ける
+            // If the candidate covered only part of the input, continue converting the rest
             refresh()
         }
     }
 
-    /// 入力中に、アプリが入力欄を空にしたとき（LINE で未確定のまま送信したときなど）は、
-    /// 入力中の文字を捨てる。捨てないと、次に打ったときに送信済みの文字がもう一度入ってしまう
+    /// While composing, if the app emptied the text field (for example, sent without committing in LINE),
+    /// discard the composing text. If we did not, the already-sent text would be entered again the next time something is typed
     func handleExternalTextChange() {
         refreshClipboard()
         guard isComposing else { return }
@@ -781,8 +781,8 @@ final class KeyboardState: ObservableObject {
         case .discard:
             discardComposition(observation, note: "")
         case .recheck:
-            // 前後が空に見えるのに、入力欄には文字がある（Firefox のアドレスバーの補完などで、書き換えている途中）。
-            // ここで捨てると、打っている途中の文字が消える。少し待って、もう一度見てから決める
+            // The text before and after looks empty, but the field has text (the app is in the middle of rewriting it, for example Firefox's address bar completion).
+            // Discarding here would erase the text being typed. Wait a moment, look again, then decide
             KeyboardLog.add("入力欄の変化: \(observation.summary) → はっきりしないので、入力中の文字は残して少しあとで見直す")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 guard let self, self.isComposing else { return }
@@ -812,17 +812,17 @@ final class KeyboardState: ObservableObject {
         resetCompletion()
     }
 
-    /// 変換せず、ひらがなのまま確定する
+    /// Commit as hiragana without converting
     func commitAsIs() {
         guard isComposing else { return }
         commitMarkedText(as: composing.convertTarget)
         finishComposition()
     }
 
-    /// 未確定の文字を、指定した文字に置き換えて確定する。
-    /// 「setMarkedText → unmarkText」で確定すると、直後に残りを未確定で出し直したとき（部分確定）に
-    /// 確定が後回しになり、確定した文字が消えて残りが確定されてしまう。
-    /// insertText は未確定の文字を置き換えて確定するので、こちらを使う
+    /// Replace the unconfirmed text with the given text and commit it.
+    /// If committing with "setMarkedText → unmarkText", then when the remainder is shown as unconfirmed again right after (partial commit),
+    /// the commit is deferred, the committed text disappears, and the remainder gets committed instead.
+    /// insertText replaces the unconfirmed text and commits it, so use that
     private func commitMarkedText(as text: String) {
         proxy?.insertText(text)
     }
@@ -839,15 +839,15 @@ final class KeyboardState: ObservableObject {
         converterStorage?.commitUpdateLearningData()
     }
 
-    // MARK: - 表示
+    // MARK: - Display
 
-    /// 入力中の文字を下線付き（未確定）で出し直して、候補を取り直す
-    /// 変換するのは先頭からカーソルまで。矢印キーでカーソルを動かすと、その範囲の候補に変わる
+    /// Show the composing text again with an underline (unconfirmed) and fetch the candidates again
+    /// Only the part from the start to the cursor is converted. Moving the cursor with the arrow keys changes to the candidates for that range
     private func refresh() {
         isComposing = true
         let target = composing.prefixToCursorPosition()
         let text = composing.convertTarget
-        // 変換する範囲を選択状態にして見せる（範囲が全体のときは末尾にカーソルを置くだけ）
+        // Show the range to convert as selected (when the range is the whole text, just put the cursor at the end)
         let targetLength = (target.convertTarget as NSString).length
         let isWhole = composing.isAtEndIndex
         proxy?.setMarkedText(
@@ -857,8 +857,8 @@ final class KeyboardState: ObservableObject {
                 : NSRange(location: 0, length: targetLength)
         )
         let requestStart = Date()
-        // 範囲を縮めているときは、予測の候補を出さない。
-        // 予測は範囲より先の読みまで含むので（「かん」に「感じ」）、選ぶと残りの文字と重なる（「感じじ」）
+        // While the range is being shrunk, do not show prediction candidates.
+        // Predictions include readings beyond the range ("感じ" for "かん"), so choosing one would overlap the remaining text ("感じじ")
         var requestOptions = options
         requestOptions.requireJapanesePrediction = isWhole
         candidates = converter.requestCandidates(target, options: requestOptions).mainResults
@@ -868,7 +868,7 @@ final class KeyboardState: ObservableObject {
         }
         composingText = text
         targetText = target.convertTarget
-        // 候補の一覧を開いているときは、範囲を変えたあとも先頭の候補を選んだままにする
+        // While the candidate list is open, keep the first candidate selected even after the range changes
         selectedCandidate = isCandidatePanelOpen && !candidates.isEmpty ? 0 : nil
         if selectedCandidate != nil {
             showSelectedCandidate()
@@ -880,35 +880,35 @@ final class KeyboardState: ObservableObject {
     }
 }
 
-/// 入力中に、アプリの側で入力欄が変わったときの判断（画面に依らないので、ユニットテストできる）
+/// The decision when the text field changes on the app's side while composing (independent of the screen, so it can be unit tested)
 enum ExternalTextChange {
-    /// 入力欄について、iOS から読めたこと（文字そのものは持たず、長さだけ）
+    /// What could be read from iOS about the text field (not the text itself, only lengths)
     struct Observation: Equatable {
         var beforeLength: Int
         var afterLength: Int
         var selectedLength: Int
-        /// 入力欄に文字があるか（iOS が教えてくれる。入力中の文字も含む）
+        /// Whether the text field has text (iOS tells us; includes the composing text)
         var hasText: Bool
         var composingLength: Int
 
-        /// ログ用（文字は書かない）
+        /// For logging (the text is not written)
         var summary: String {
             "前\(beforeLength)・後\(afterLength)・選択\(selectedLength)文字、文字あり: \(hasText ? "はい" : "いいえ")、入力中\(composingLength)文字"
         }
     }
 
     enum Decision: Equatable {
-        /// 入力中の文字を残す（ふつうの変化）
+        /// Keep the composing text (an ordinary change)
         case keep
-        /// 入力欄が本当に空にされた（LINE で未確定のまま送信したときなど）。入力中の文字を捨てる
+        /// The text field was really emptied (for example, sent without committing in LINE). Discard the composing text
         case discard
-        /// 空に見えるが、入力欄には文字がある。はっきりしないので、少しあとで見直す
+        /// It looks empty but the text field has text. It is unclear, so look again a little later
         case recheck
     }
 
     static func decide(_ observation: Observation) -> Decision {
         guard observation.beforeLength == 0, observation.afterLength == 0 else { return .keep }
-        // 選んでいる文字（補完で足された部分など）があるなら、空ではない
+        // If there is selected text (such as a part added by completion), it is not empty
         guard observation.selectedLength == 0, !observation.hasText else { return .recheck }
         return .discard
     }

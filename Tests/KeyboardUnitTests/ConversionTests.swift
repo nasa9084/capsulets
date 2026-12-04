@@ -1,7 +1,7 @@
 import XCTest
 @testable import KeyboardTestHost
 
-/// テストの土台。前回のテストで変わった配列や絵文字の履歴を戻してから、キーボードの状態を作る
+/// The test base. Restore the layout and emoji history changed by the previous test, then build the keyboard state
 @MainActor
 class KeyboardStateTestCase: XCTestCase {
     var state: KeyboardState!
@@ -29,14 +29,14 @@ class KeyboardStateTestCase: XCTestCase {
     }
 }
 
-/// 「変換」キーで開く候補の一覧と、変換する範囲の調整
+/// The candidate list opened with the "convert" key, and adjusting the conversion range
 final class CandidatePanelTests: KeyboardStateTestCase {
     func testSpaceWhileComposingOpensPanelAndSelectsFirstCandidate() {
         type("かんじ")
         state.space()
         XCTAssertTrue(state.isCandidatePanelOpen)
         XCTAssertEqual(state.selectedCandidate, 0)
-        // 選んでいる候補が未確定の文字として出る
+        // The selected candidate appears as the unconfirmed text
         XCTAssertEqual(proxy.marked, state.candidates[0].text)
         XCTAssertEqual(proxy.committed, "")
     }
@@ -105,7 +105,7 @@ final class CandidatePanelTests: KeyboardStateTestCase {
     }
 }
 
-/// 矢印キー。入力中は変換する範囲を縮めたり伸ばしたりし、そうでなければカーソルを動かす
+/// Arrow keys. While composing they shrink or extend the conversion range, otherwise they move the cursor
 final class ConversionRangeTests: KeyboardStateTestCase {
     func testLeftArrowShrinksTarget() {
         type("かんじ")
@@ -113,7 +113,7 @@ final class ConversionRangeTests: KeyboardStateTestCase {
         state.moveCursor(-1)
         XCTAssertEqual(state.targetText, "かん")
         XCTAssertEqual(state.composingText, "かんじ")
-        // 入力中の文字はそのまま
+        // The composing text stays as is
         XCTAssertEqual(proxy.marked, "かんじ")
     }
 
@@ -159,7 +159,7 @@ final class ConversionRangeTests: KeyboardStateTestCase {
     }
 }
 
-/// 候補が入力の途中までのとき（部分確定）。以前、残りが消えたり二重に入ったりした
+/// When the candidate covers only part of the input (partial commit). Previously the remainder disappeared or was entered twice
 final class PartialCommitTests: KeyboardStateTestCase {
     private let reading = "あいしゃせいしん"
 
@@ -171,7 +171,7 @@ final class PartialCommitTests: KeyboardStateTestCase {
         state.tapBarItem(0)
         XCTAssertEqual(proxy.committed, candidate)
         XCTAssertTrue(state.isComposing)
-        // 残りは、読みの後ろの部分だけがそのまま残る（消えない・二重にならない）
+        // Only the trailing part of the reading remains as is (it does not disappear or get doubled)
         XCTAssertTrue(reading.hasSuffix(proxy.marked), "残りが読みの後ろの部分でない: \(proxy.marked)")
         XCTAssertTrue(proxy.marked.hasSuffix("せいしん"), "残りが失われた: \(proxy.marked)")
         let rest = proxy.marked
@@ -185,7 +185,7 @@ final class PartialCommitTests: KeyboardStateTestCase {
         state.moveCursor(-4)
         let first = state.candidates[0].text
         state.tapBarItem(0)
-        // 残りの候補は、残りの読みから作られる
+        // The candidates for the remainder are made from the remaining reading
         XCTAssertEqual(state.targetText, proxy.marked)
         let second = state.candidates[0].text
         state.tapBarItem(0)
@@ -200,7 +200,7 @@ final class PartialCommitTests: KeyboardStateTestCase {
         let first = state.candidates[0].text
         state.enter()
         XCTAssertEqual(proxy.committed, first)
-        // 一覧は開いたまま、残りの先頭の候補を選んでいる
+        // The list stays open, with the first candidate of the remainder selected
         XCTAssertTrue(state.isCandidatePanelOpen)
         XCTAssertEqual(state.selectedCandidate, 0)
         let second = state.candidates[0].text
@@ -223,14 +223,14 @@ final class PartialCommitTests: KeyboardStateTestCase {
     }
 }
 
-/// アプリが入力欄を空にしたとき（LINE で未確定のまま送信したときなど）
+/// When the app empties the text field (for example, sent without committing in LINE)
 final class ExternalTextChangeTests: KeyboardStateTestCase {
     func testClearedFieldDiscardsComposition() {
         type("あい")
         proxy.clearByHostApp()
         state.handleExternalTextChange()
         XCTAssertFalse(state.isComposing)
-        // 次に打った文字に、送信済みの文字がもう一度入らない
+        // The next typed characters do not include the already-sent text again
         state.inputKana("う")
         XCTAssertEqual(proxy.marked, "う")
         XCTAssertEqual(proxy.committed, "")
@@ -254,7 +254,7 @@ final class ExternalTextChangeTests: KeyboardStateTestCase {
     }
 }
 
-/// 「゛゜小」キー
+/// The "゛゜小" key
 final class KanaModifierTests: KeyboardStateTestCase {
     func testVariantTable() {
         XCTAssertEqual(KanaTable.nextVariant(of: "つ"), "っ")
@@ -289,7 +289,7 @@ final class KanaModifierTests: KeyboardStateTestCase {
         XCTAssertFalse(state.isComposing)
     }
 
-    /// 矢印で範囲を縮めたときは、カーソルの直前の文字を切り替える
+    /// When the range was shrunk with an arrow, switch the character just before the cursor
     func testModifiesCharacterBeforeCursor() {
         type("はは")
         state.moveCursor(-1)
@@ -298,24 +298,24 @@ final class KanaModifierTests: KeyboardStateTestCase {
     }
 }
 
-/// 気になる動き（製品のバグかもしれないもの）を記録しておくテスト
+/// Tests that record behaviors of concern (which may be product bugs)
 final class SuspiciousConversionTests: KeyboardStateTestCase {
-    /// 矢印で範囲を「かん」に縮めても、「感じ」のように範囲の外の読み（じ）まで含む予測の候補が出る。
-    /// それを選ぶと、残りの「じ」が入力中のまま残り、確定すると「感じじ」になる
+    /// Even when the range is shrunk to "かん" with an arrow, prediction candidates that include a reading beyond the range, such as "感じ" (じ), appear.
+    /// Choosing one leaves the remaining "じ" composing, and committing gives "感じじ"
     func testPredictionBeyondNarrowedRangeDuplicatesRest() {
         type("かんじ")
         state.moveCursor(-1)
         XCTAssertEqual(state.targetText, "かん")
-        // 範囲を縮めている間は、範囲より先まで含む予測の候補を出さない
+        // While the range is being shrunk, do not show prediction candidates that include beyond the range
         XCTAssertFalse(state.candidates.contains { $0.text == "感じ" })
         XCTAssertFalse(state.candidates.isEmpty)
-        // 範囲を全体に戻すと、また出てよい（出るかどうかは辞書による）
+        // Once the range is restored to the whole, they may appear again (whether they do depends on the dictionary)
         state.moveCursor(1)
         XCTAssertEqual(state.targetText, "かんじ")
     }
 }
 
-/// UI テスト（KeyboardKanaUITests）と同じ手順を、ロジックだけで確かめる
+/// Check with logic alone the same steps as the UI test (KeyboardKanaUITests)
 final class PanelRangeSequenceTests: KeyboardStateTestCase {
     func testShrinkTwiceThenConfirmKeepsPanelForRest() {
         type("かんじ")
@@ -342,7 +342,7 @@ final class PanelRangeSequenceTests: KeyboardStateTestCase {
         XCTAssertEqual(state.targetText, "かん")
         let selected = state.candidates[0]
         state.enter()
-        // 「感じ」のように範囲の外まで含む候補が先頭のときは、残りの「じ」が重複する（SuspiciousConversionTests）
+        // When a candidate that includes beyond the range, such as "感じ", is first, the remaining "じ" is duplicated (SuspiciousConversionTests)
         XCTAssertTrue(state.isComposing, "残りの変換に続かない（確定: \(proxy.committed)、選んだ候補: \(selected.text)）")
     }
 }

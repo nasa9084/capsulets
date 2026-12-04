@@ -1,4 +1,4 @@
-/// フリックキーの文字の割り当て。並びは [中央, 左, 上, 右, 下]（空文字は割り当てなし）
+/// Character assignments of the flick keys. The order is [center, left, up, right, down] (an empty string means no assignment)
 enum KanaTable {
     static let kanaRows: [[[String]]] = [
         [["あ", "い", "う", "え", "お"], ["か", "き", "く", "け", "こ"], ["さ", "し", "す", "せ", "そ"]],
@@ -25,7 +25,7 @@ enum KanaTable {
     static let quotes = ["'", "\"", "(", ")", ""]
     static let englishPunctuation = [".", ",", "?", "!", ""]
 
-    /// 「゛゜小」キーで順に切り替える文字の組
+    /// The sets of characters the "゛゜小" key cycles through in order
     private static let variants: [[Character]] = [
         "あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ",
         "かが", "きぎ", "くぐ", "けげ", "こご",

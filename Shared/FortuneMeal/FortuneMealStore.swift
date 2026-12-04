@@ -4,7 +4,7 @@ struct Meal: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
     var isSelected: Bool = true
-    /// Google Maps の共有リンク、または住所・店名
+    /// A Google Maps share link, or an address or shop name
     var place: String?
     var memo: String?
 }
@@ -15,7 +15,7 @@ extension Meal {
         return place
     }
 
-    /// place がリンクならそのまま開く（お店のページ）。住所・店名なら Google Maps の経路案内を開く
+    /// If place is a link, open it as is (the shop's page). If it is an address or shop name, open Google Maps directions
     var placeIsLink: Bool {
         guard let place = trimmedPlace, let url = URL(string: place) else { return false }
         return url.scheme == "https" || url.scheme == "http"
@@ -33,14 +33,14 @@ extension Meal {
     }
 }
 
-/// 候補の選び方を名前を付けて保存したもの（「こってり」「さっぱり」など）
+/// A saved, named way of choosing candidates ("rich", "light", and so on)
 struct Preset: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
     var mealIDs: Set<UUID>
 }
 
-/// ごはんくじのデータ（App Group の UserDefaults に保存する）
+/// Gohan Kuji data (saved in the App Group's UserDefaults)
 enum FortuneMealStore {
     private static let storage = CapsuletStorage(prefix: "fortuneMeal")
 
@@ -50,7 +50,7 @@ enum FortuneMealStore {
         static let sortOrder = "sortOrder"
     }
 
-    /// `@AppStorage` で並び順を保存するときのキー（App Group 側に保存する）
+    /// The key for saving the sort order with `@AppStorage` (saved on the App Group side)
     static var sortOrderKey: String { storage.key(Key.sortOrder) }
 
     static func loadMeals() -> [Meal]? { storage.decode([Meal].self, Key.meals) }
@@ -59,9 +59,9 @@ enum FortuneMealStore {
     static func loadPresets() -> [Preset]? { storage.decode([Preset].self, Key.presets) }
     static func savePresets(_ presets: [Preset]) { storage.encode(presets, Key.presets) }
 
-    // MARK: - 旧アプリ（ごはんくじ）からの移行
+    // MARK: - Migration from the old app (Gohan Kuji)
 
-    /// 旧アプリが `capsulets://import/fortuneMeal?data=...` で渡してくるデータ
+    /// Data the old app hands over via `capsulets://import/fortuneMeal?data=...`
     struct Export: Codable {
         var version: Int
         var meals: [Meal]

@@ -1,27 +1,27 @@
 import Foundation
 
-/// 変換の学習（どの候補を選んだかの記録）を消す手続き。
+/// The procedure for clearing conversion learning (the record of which candidates were chosen).
 ///
-/// 学習はキーボード拡張機能の中（アプリからは触れない場所）にあるので、アプリは「消してほしい」という印だけを
-/// App Group に書き、キーボードが次に出たときに、それを見て自分で消す。
-/// - アプリ: requestedAt（頼んだ時刻）を App Group に書く
-/// - キーボード: 自分の中に覚えている handledAt（最後に消した、頼まれた時刻）より新しい requestedAt があれば消し、
-///   handledAt を requestedAt にする。同じ頼みで 2 回消すことはなく、消し終えるまでは次に出たときにまた試す
-/// - キーボードにフルアクセスがあれば、消したことを doneAt として App Group に書く（アプリが「消しました」と出せる）。
-///   フルアクセスがないと App Group に書けないので、アプリには消したかどうかは分からない
+/// Learning lives inside the keyboard extension (a place the app cannot touch), so the app only writes a "please clear" marker
+/// to the App Group, and the keyboard sees it the next time it appears and clears it itself.
+/// - App: writes requestedAt (the time of the request) to the App Group
+/// - Keyboard: if there is a requestedAt newer than the handledAt it remembers internally (the request time it last cleared for), it clears,
+///   and sets handledAt to requestedAt. It never clears twice for one request, and until clearing finishes it tries again the next time it appears
+/// - If the keyboard has Full Access, it writes to the App Group that it cleared, as doneAt (so the app can show "cleared").
+///   Without Full Access it cannot write to the App Group, so the app cannot know whether it was cleared
 enum LearningReset {
     private static let storage = CapsuletStorage(prefix: "keyboard")
     private static let requestedKey = "learningResetRequestedAt"
     private static let doneKey = "learningResetDoneAt"
-    /// キーボード拡張機能だけが読む場所（拡張機能自身の UserDefaults）に置くキー
+    /// The key stored in a place only the keyboard extension reads (the extension's own UserDefaults)
     static let handledKey = "keyboard.learningResetHandledAt"
     static let attemptsKey = "keyboard.learningResetAttempts"
-    /// 消すのに失敗し続けたときに、あきらめるまでの回数（同じ頼みでずっと試し続けないように）
+    /// The number of attempts before giving up when clearing keeps failing (so it does not retry the same request forever)
     static let maxAttempts = 3
 
-    // MARK: - アプリ側
+    // MARK: - App side
 
-    /// 消すよう頼む。頼んだ時刻を返す
+    /// Ask for clearing. Returns the time of the request
     @discardableResult
     static func request(now: Date = Date()) -> Double {
         let time = now.timeIntervalSince1970
@@ -37,7 +37,7 @@ enum LearningReset {
         value(storage.defaults.double(forKey: storage.key(doneKey)))
     }
 
-    /// キーボードが消し終えたことを書く（フルアクセスがないと書けないが、書けなくても困らない）
+    /// Write that the keyboard finished clearing (needs Full Access to write, but it is fine if it cannot be written)
     static func markDone(_ requested: Double) {
         storage.defaults.set(requested, forKey: storage.key(doneKey))
     }
@@ -46,21 +46,21 @@ enum LearningReset {
         number > 0 && number.isFinite ? number : nil
     }
 
-    // MARK: - 決まりごと（ユニットテストできるよう、値だけで決める）
+    // MARK: - Rules (decided by values only, so they can be unit tested)
 
-    /// いま消すべきか。頼まれていて、まだその頼みを済ませていなければ消す。入力中は消さない（次に出たときに消す）
+    /// Whether to clear now. Clear if requested and that request has not yet been handled. Do not clear while composing (clear the next time it appears)
     static func shouldReset(requested: Double?, handled: Double?, isComposing: Bool) -> Bool {
         guard let requested, !isComposing else { return false }
         return requested > (handled ?? 0)
     }
 
-    /// アプリに出す状態
+    /// The state shown in the app
     enum Status: Equatable {
-        /// 頼んでいない
+        /// Not requested
         case none
-        /// 頼んだが、消したかどうかはまだ分からない（キーボードを次に開いたときに消える）
+        /// Requested, but whether it was cleared is not yet known (it will be cleared the next time the keyboard opens)
         case pending(Date)
-        /// キーボードが消した（フルアクセスがあるときだけ分かる）
+        /// The keyboard cleared it (known only when Full Access is on)
         case done(Date)
     }
 
@@ -72,8 +72,8 @@ enum LearningReset {
         return .pending(Date(timeIntervalSince1970: requested))
     }
 
-    /// 学習のファイルか。変換エンジン（AzooKeyKanaKanjiConverter 0.11.2）の LongTermLearningMemory.reset と同じ並び
-    /// （学習データ・書きかけの一時ファイル・.pause・古い版の学習ファイル）
+    /// Whether this is a learning file. Same set as LongTermLearningMemory.reset in the conversion engine (AzooKeyKanaKanjiConverter 0.11.2)
+    /// (learning data, temporary files being written, .pause, and learning files of older versions)
     static func isLearningFile(_ name: String) -> Bool {
         let suffixes = [
             ".loudstxt3", ".loudschars2", ".memorymetadata", ".louds",
@@ -83,7 +83,7 @@ enum LearningReset {
         return suffixes.contains { name.hasSuffix($0) }
     }
 
-    /// 学習の置き場所の中の、学習のファイルを消す。消した数を返す
+    /// Delete the learning files in the learning storage location. Returns the number deleted
     static func removeLearningFiles(in directory: URL) throws -> Int {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: directory.path) else { return 0 }

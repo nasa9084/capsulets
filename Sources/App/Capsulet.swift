@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 1つのサブアプリ。タブに出す名前とアイコン、中身の画面を持つ
+/// One sub-app. It has the name and icon shown in the tab, and the screen for its content
 struct Capsulet: Identifiable {
     let id: String
     let title: String
     let systemImage: String
-    /// `capsulets://import/<id>?data=...` で外からデータを読み込めるようにするなら指定する
+    /// Specify this if data can be imported from outside with `capsulets://import/<id>?data=...`
     let importer: CapsuletImporter?
-    /// アプリの起動時に動かすもの（iOS に裏で起こされたときも含む）
+    /// What to run when the app launches (including when iOS wakes it in the background)
     let onLaunch: (@MainActor () -> Void)?
     let makeView: @MainActor () -> AnyView
 
@@ -28,23 +28,23 @@ struct Capsulet: Identifiable {
     }
 }
 
-/// 外から渡されたデータの読み込み方
+/// How to read data handed in from outside
 struct CapsuletImporter {
-    /// 読み込む前の確認ダイアログに出す説明（「候補12件、プリセット3件」など）。読めないデータなら throw する
+    /// The description shown in the confirmation dialog before importing ("12 candidates, 3 presets" and so on). Throws if the data cannot be read
     let describe: (Data) throws -> String
-    /// 実際に保存する
+    /// Actually save it
     let apply: (Data) throws -> Void
 }
 
-/// タブに並べる capsulet の一覧。新しいサブアプリはここに足す。
-/// どれを並べるかはアプリ（ターゲット）ごとにビルドのときに決める。並べない capsulet のコードは、そのアプリには入らない
-/// （位置情報の許可やキーボードの拡張機能も、それを並べるアプリにだけ付ける。project.yml を参照）
+/// The list of capsulets laid out in the tabs. Add new sub-apps here.
+/// Which ones to include is decided at build time for each app (target). The code of capsulets that are not included does not go into that app
+/// (the location permission and the keyboard extension are also attached only to the app that includes them. See project.yml)
 enum CapsuletRegistry {
     #if CAPSULETS_LITE
-    /// キーボードと足あとを別のアプリに分けたあとの Capsulets（小さな道具をまとめたアプリ）
+    /// Capsulets after splitting the keyboard and Ashiato into separate apps (the app that gathers small utilities)
     static let all: [Capsulet] = [fortuneMeal]
     #else
-    /// 今 SideStore で配っている Capsulets（すべて入り）
+    /// The Capsulets currently distributed via SideStore (everything included)
     static let all: [Capsulet] = [fortuneMeal, keyboard, locationLog]
     #endif
 
@@ -78,7 +78,7 @@ enum CapsuletRegistry {
         id: "locationLog",
         title: "足あと",
         systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-        // 位置の記録を再開する。iOS が位置の通知のために裏で起動したときも、ここを通る
+        // Resume location recording. This path is also taken when iOS launches the app in the background for a location notification
         onLaunch: { LocationRecorder.shared.start() }
     ) {
         LocationLogView()

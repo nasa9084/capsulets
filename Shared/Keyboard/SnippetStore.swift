@@ -1,12 +1,12 @@
 import Foundation
 
-/// キーボードから入力できる定型文
+/// Snippets that can be entered from the keyboard
 struct Snippet: Codable, Identifiable, Equatable {
     var id = UUID()
     var text: String
 }
 
-/// 定型文の保存先（アプリで編集し、キーボード拡張機能が読む。App Group の UserDefaults）
+/// Where snippets are saved (edited in the app and read by the keyboard extension; App Group UserDefaults)
 enum SnippetStore {
     private static let storage = CapsuletStorage(prefix: "keyboard")
     private static let key = "snippets"

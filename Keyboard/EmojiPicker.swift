@@ -27,7 +27,7 @@ enum EmojiCategory: CaseIterable {
         }
     }
 
-    /// タブに出す SF Symbols の名前
+    /// SF Symbols name shown on the tab
     var symbol: String {
         switch self {
         case .recent: "clock"
@@ -57,7 +57,7 @@ enum EmojiCategory: CaseIterable {
     }
 }
 
-/// 絵文字の一覧の状態（選んでいるカテゴリと、最近使った絵文字）
+/// State of the emoji list (the selected category and recently used emoji)
 final class EmojiModel: ObservableObject {
     @Published private(set) var category: EmojiCategory = .smileys
     @Published private(set) var emojis: [String] = []
@@ -66,10 +66,10 @@ final class EmojiModel: ObservableObject {
     private static let maxRecents = 32
 
     private var recents = UserDefaults.standard.stringArray(forKey: recentsKey) ?? []
-    /// この iOS で表示できる絵文字（カテゴリを開いたときに調べて覚えておく）
+    /// Emoji that can be displayed on this iOS (checked and remembered when a category is opened)
     private var supported: [EmojiCategory: [String]] = [:]
 
-    /// 表示できるかを調べた結果を手放す（メモリが足りないときやキーボードを閉じたとき）
+    /// Drop the results of the displayability check (when memory is low or the keyboard is closed)
     func releaseCache() {
         supported = [:]
         if !emojis.isEmpty {
@@ -77,7 +77,7 @@ final class EmojiModel: ObservableObject {
         }
     }
 
-    /// 一覧を開く。最近使った絵文字があればそこから始める
+    /// Open the list. If there are recently used emoji, start from there
     func open() {
         select(recents.isEmpty ? .smileys : .recent)
     }
@@ -87,7 +87,7 @@ final class EmojiModel: ObservableObject {
         emojis = category == .recent ? recents : supportedEmojis(in: category)
     }
 
-    /// 使った絵文字を覚える。表示中の並びは、押した絵文字が動かないようにそのままにする
+    /// Remember the emoji that was used. Leave the displayed order as is so that the pressed emoji does not move
     func record(_ emoji: String) {
         recents.removeAll { $0 == emoji }
         recents.insert(emoji, at: 0)
@@ -101,14 +101,14 @@ final class EmojiModel: ObservableObject {
         }
         let all = category.data.split(separator: " ").map(String.init)
         let filtered = all.filter(Self.isSupported)
-        // 判定がうまく働かず全部落ちたときは、絞り込まずに出す
+        // If the check fails and filters out everything, show the list unfiltered
         let result = filtered.isEmpty ? all : filtered
         supported[category] = result
         return result
     }
 
-    /// この iOS で 1 文字の絵文字として表示できるか。
-    /// 新しい絵文字は、古い iOS では複数の絵文字に分かれたり「?」になったりするので外す
+    /// Whether this can be displayed as a single emoji on this iOS.
+    /// Newer emoji split into several emoji or turn into "?" on older iOS, so exclude them
     static func isSupported(_ emoji: String) -> Bool {
         let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: 20)])
         let line = CTLineCreateWithAttributedString(text)
@@ -122,7 +122,7 @@ final class EmojiModel: ObservableObject {
     }
 }
 
-/// キーボードの中に出す絵文字の一覧。下のタブでカテゴリを切り替え、「戻る」で元のキーに戻る
+/// The emoji list shown inside the keyboard. Categories switch with the tabs below, and "Back" returns to the original keys
 struct EmojiPicker: View {
     let state: KeyboardState
     @ObservedObject var model: EmojiModel
@@ -169,7 +169,7 @@ struct EmojiPicker: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 4)
                     }
-                    // カテゴリを変えたら一番上から見せる
+                    // When the category changes, show it from the top
                     .id(model.category)
                 }
             }

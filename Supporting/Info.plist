@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- 旧アプリなどから capsulets://import/<capsulet id>?data=... でデータを受け取る -->
+	<!-- Receive data from the old app and others via capsulets://import/<capsulet id>?data=... -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -14,7 +14,7 @@
 			</array>
 		</dict>
 	</array>
-	<!-- 足あと（位置の記録）。アプリを閉じている間も記録する -->
+	<!-- Ashiato (location log). Records even while the app is closed -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>いた場所と移動を記録して、あとから調べられるようにします。記録はこの iPhone の中だけに保存します。</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

@@ -1,28 +1,28 @@
 import SwiftUI
 import UIKit
 
-/// キーのタッチを UIKit で受ける、キーと同じ大きさの透明なビュー（キーの見た目は SwiftUI で描き、その上に重ねる）。
+/// A transparent view the same size as a key that receives the key's touches with UIKit (the key's appearance is drawn with SwiftUI, and this is overlaid on top).
 ///
-/// SwiftUI のジェスチャーで受けていたときは、実機でフリックの途中の指が隣のキーのジェスチャーに渡ることがあった
-/// （「さ」を右にフリックしたのに隣の削除キーが動く、「あ」を左にフリックしたのにキーボードが閉じる、「お」が「と」になる）。
-/// UIKit では、タッチは指を置いたビューのものになり、指を離すまで変わらない。キーごとにこのビューを置けば、
-/// フリックがどこまで伸びても、押し始めたキーだけがそのタッチを扱う。別々のキーを押す 2 本の指も、それぞれのキーが受ける。
+/// When touches were received with SwiftUI gestures, on real devices a finger in the middle of a flick could be handed to a neighboring key's gesture
+/// (flicking "さ" to the right moved the neighboring delete key, flicking "あ" to the left closed the keyboard, "お" became "と").
+/// In UIKit a touch belongs to the view where the finger landed and does not change until the finger lifts. With one such view per key,
+/// however far the flick extends, only the key where the press began handles that touch. Two fingers pressing different keys are each received by their own key.
 ///
-/// 位置は、このビュー（＝キー）の左上を原点とする座標で渡す
+/// Positions are passed in coordinates whose origin is the top-left of this view (that is, the key)
 struct KeyTouchSurface: UIViewRepresentable {
-    /// テストと読み上げから見える名前
+    /// The name visible to tests and accessibility
     let identifier: String?
     let label: String
     var traits: UIAccessibilityTraits = []
-    /// ログに出すキーの種類（文字は出さない）
+    /// The kind of key written to the log (never the character)
     let kind: String
     let began: (CGPoint) -> Void
-    /// 指が動いた位置と、それがキーの中か
+    /// The position where the finger moved, and whether it is inside the key
     var moved: (CGPoint, Bool) -> Void = { _, _ in }
-    /// 指を離した位置と、それがキーの中（少しはみ出しても中とみなす）か
+    /// The position where the finger lifted, and whether it is inside the key (slightly outside still counts as inside)
     let ended: (CGPoint, Bool) -> Void
     var cancelled: () -> Void = {}
-    /// 読み上げ（VoiceOver）でダブルタップしたとき
+    /// On a double-tap with accessibility (VoiceOver)
     let activate: () -> Void
 
     func makeUIView(context: Context) -> KeyTouchView {
@@ -42,19 +42,19 @@ struct KeyTouchSurface: UIViewRepresentable {
     }
 }
 
-/// キーのタッチの集計。キーボードを閉じるたびに 1 行にまとめて KeyboardLog に書く（文字は書かない）。
-/// 1 回分のログで、タッチが押し始めたキーに付いたままか（隣のキーに取られていないか）を確かめられるようにする
+/// Tally of key touches. Each time the keyboard closes, it is summarized in one line and written to KeyboardLog (characters are not written).
+/// This lets one log entry confirm whether touches stayed with the key where they began (and were not taken by a neighboring key)
 enum KeyTouchStats {
-    /// 押されたキーの数（引き継いだタッチは数えない）
+    /// Number of keys pressed (touches handed over are not counted)
     private(set) static var touches = 0
-    /// 押し始めたキーから離れ、ほかのキーの上（キーの外へ、キーの間のすき間より先）で指を離した回数。
-    /// どれも押し始めたキーのタッチとして扱っている（フリックで隣のキーの上まで動かすと、ここに数える）
+    /// Number of times the finger moved away from the key where it began and lifted over another key (outside the key, beyond the gap between keys).
+    /// All are still handled as touches of the key where they began (flicking over a neighboring key is counted here)
     private(set) static var endedOverOtherKey = 0
-    /// 同時に押されていたキーの数の最大
+    /// Maximum number of keys pressed at the same time
     private(set) static var maxSimultaneous = 0
-    /// iOS に取り消されたタッチの数
+    /// Number of touches cancelled by iOS
     private(set) static var cancelled = 0
-    /// 取り消されたタッチの続きとして、新しいタッチを元のキーに引き継いだ数
+    /// Number of times a new touch was handed over to the original key as the continuation of a cancelled touch
     private(set) static var linked = 0
     private static var active = 0
 
@@ -80,7 +80,7 @@ enum KeyTouchStats {
         }
     }
 
-    /// 閉じたときに呼ぶ。押されたキーがあれば 1 行書いて、数え直す
+    /// Call when closing. If any keys were pressed, write one line, then reset the counts
     static func flush() {
         defer {
             touches = 0
@@ -98,35 +98,35 @@ enum KeyTouchStats {
     }
 }
 
-/// iOS が速く動く指のタッチを取り消し、同じ指を新しいタッチとして（隣のキーに）届けることがある。
-/// 新しいタッチが、取り消された（または取り消されそうな）タッチの続きかどうかを決める（画面に依らないので、ユニットテストできる）
+/// iOS sometimes cancels the touch of a fast-moving finger and delivers the same finger as a new touch (on a neighboring key).
+/// Decide whether a new touch is the continuation of a cancelled (or about-to-be-cancelled) touch (independent of the screen, so it can be unit tested)
 enum KeyTouchLink {
-    /// 動いている指の様子（画面の座標）
+    /// State of a moving finger (screen coordinates)
     struct Motion: Equatable {
-        /// 最後に届いた位置
+        /// The last position that arrived
         var point: CGPoint
-        /// その時刻（タッチの時刻、秒）
+        /// Its time (the touch's timestamp, in seconds)
         var time: TimeInterval
-        /// 速さ（pt/秒）
+        /// Speed (pt/second)
         var velocity: CGVector
     }
 
-    /// 取り消しと新しいタッチの時刻の差の上限（どちらが先に届いてもよい）
+    /// Upper bound on the time difference between the cancel and the new touch (either may arrive first)
     static let maxGap: TimeInterval = 0.05
-    /// 指の位置の予想から、新しいタッチまでの距離の上限。
-    /// 指の太さから、別の指がここまで近くに触れることはまずない
+    /// Upper bound on the distance from the predicted finger position to the new touch.
+    /// Given the width of a finger, another finger is very unlikely to touch this close
     static let maxDistance: CGFloat = 30
-    /// 予想に使う時間の上限（古い速さで遠くまで予想しすぎない）
+    /// Upper bound on the time used for prediction (do not over-extrapolate far with an old speed)
     static let maxPrediction: TimeInterval = 0.05
 
     enum Decision: Equatable {
-        /// 続きとみなす（予想位置からの距離 pt）
+        /// Treat as a continuation (distance in pt from the predicted position)
         case link(distance: CGFloat)
-        /// 別の指とみなす
+        /// Treat as a different finger
         case separate(reason: String)
     }
 
-    /// moving: 元のタッチの最後の様子。newPoint / newTime: 新しいタッチ
+    /// moving: the last state of the original touch. newPoint / newTime: the new touch
     static func decide(moving: Motion, newPoint: CGPoint, newTime: TimeInterval) -> Decision {
         let elapsed = newTime - moving.time
         guard elapsed <= maxGap + maxPrediction, elapsed >= -maxGap else {
@@ -147,9 +147,9 @@ enum KeyTouchLink {
     }
 }
 
-/// キーのタッチの引き継ぎ役（すべてのキーで 1 つ）。
-/// 取り消しと新しいタッチは、どちらが先に届くこともある（新しいタッチが先に届くことが多い）ので、
-/// 先に届いた方を少しだけ待たせて、もう一方が来たら結び付ける
+/// The coordinator that hands touches over between keys (one for all keys).
+/// Either the cancel or the new touch may arrive first (the new touch often arrives first),
+/// so make whichever arrives first wait briefly, and link them when the other arrives
 @MainActor
 enum KeyTouchCoordinator {
     private final class WeakView {
@@ -157,7 +157,7 @@ enum KeyTouchCoordinator {
         init(_ view: KeyTouchView) { self.view = view }
     }
 
-    /// いまタッチを持っているキー（取り消しを待っているものを含む）
+    /// Keys currently holding a touch (including those waiting for a cancel)
     private static var views: [WeakView] = []
 
     static func register(_ view: KeyTouchView) {
@@ -169,7 +169,7 @@ enum KeyTouchCoordinator {
         views.removeAll { $0.view == nil || $0.view === view }
     }
 
-    /// 新しいタッチの近くに、取り消された（取り消しを待っている）か、まだ動いている別のキーのタッチがあれば、それを返す
+    /// If there is a touch near the new touch on another key that was cancelled (is awaiting a cancel) or is still moving, return it
     static func candidate(for newView: KeyTouchView, at point: CGPoint, time: TimeInterval) -> (KeyTouchView, KeyTouchLink.Decision)? {
         var best: (KeyTouchView, KeyTouchLink.Decision, CGFloat)?
         for weak in views {
@@ -179,7 +179,7 @@ enum KeyTouchCoordinator {
                 best = (view, decision, distance)
             } else if best == nil, case .separate = decision,
                       hypot(point.x - motion.point.x, point.y - motion.point.y) < 50 {
-                // 近くだが結び付けなかった。判断を残すために返す
+                // Nearby but not linked. Return it so the decision can be logged
                 best = (view, decision, .infinity)
             }
         }
@@ -195,33 +195,33 @@ final class KeyTouchView: UIView {
     var onCancelled: () -> Void = {}
     var onActivate: () -> Void = {}
 
-    /// 指を離したときに「キーの中」とみなす、外側へのゆとり
+    /// Slack on the outside for treating a lift as "inside the key"
     static let slop: CGFloat = 24
 
     private var tracking: UITouch?
     private var start: CGPoint = .zero
     private var startTime: TimeInterval = 0
-    /// 指の最後の様子（画面の座標）。引き継ぎの判断に使う
+    /// The finger's last state (screen coordinates). Used for the hand-over decision
     private(set) var motion: KeyTouchLink.Motion?
 
-    /// このキーのタッチの状態
+    /// State of this key's touch
     private enum Mode {
         case idle
-        /// 自分のタッチを扱っている
+        /// Handling its own touch
         case own
-        /// 新しいタッチが届いたが、近くのキー（target）のタッチの続きかもしれないので、まだ何もしていない
+        /// A new touch arrived, but it may be the continuation of a nearby key's (target) touch, so nothing has been done yet
         case pending(target: KeyTouchView, lastPoint: CGPoint, ended: Bool)
-        /// 自分のタッチは、ほかのキー（target）のタッチの続きとして、そのキーに渡している
+        /// Its own touch is being handed to another key (target) as that key's continuation
         case forwarding(target: KeyTouchView)
-        /// 自分のタッチは iOS に取り消された。続きのタッチが来るかもしれないので、少しだけ待っている
+        /// Its own touch was cancelled by iOS. Waiting briefly in case a continuation touch arrives
         case awaitingContinuation
-        /// 取り消されたあと、ほかのキーに届いた新しいタッチを、自分のタッチの続きとして受けている
+        /// After being cancelled, it is receiving a new touch that arrived at another key as the continuation of its own touch
         case continued
     }
 
     private var mode: Mode = .idle
 
-    /// ほかのキーに届いた新しいタッチを、このキーのタッチの続きにできるか
+    /// Whether a new touch that arrived at another key can become the continuation of this key's touch
     var canBeContinued: Bool {
         switch mode {
         case .own, .awaitingContinuation: true
@@ -232,7 +232,7 @@ final class KeyTouchView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        // 1 つのキーは 1 本の指だけを扱う（別のキーを押す指は、そのキーが受ける）
+        // One key handles only one finger (a finger pressing another key is received by that key)
         isMultipleTouchEnabled = false
         isAccessibilityElement = true
     }
@@ -264,10 +264,10 @@ final class KeyTouchView: UIView {
         KeyTouchCoordinator.unregister(self)
     }
 
-    // MARK: - 自分のタッチ
+    // MARK: - Own touch
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // 前のタッチの終わりが届かなかったときも、次のタッチを受けられるようにする
+        // Make sure the next touch can be received even if the end of the previous touch never arrived
         if let tracking, tracking.phase == .ended || tracking.phase == .cancelled {
             KeyboardLog.add("キー（\(kind)）: 前のタッチの終わりが届いていなかったので、記録を捨てた")
             reset()
@@ -282,12 +282,12 @@ final class KeyTouchView: UIView {
             switch decision {
             case .link(let distance):
                 if target.continueWith(self) {
-                    // 元のタッチはもう取り消されていた（取り消しが先に届いた）。すぐに結び付ける
+                    // The original touch was already cancelled (the cancel arrived first). Link them right away
                     mode = .forwarding(target: target)
                     KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、取り消されたキー（\(target.kind)）の続きにした（\(Int(distance))pt）")
                     return
                 }
-                // 元のタッチの取り消しがまだ届いていない。少しだけ待つ（その間、このキーは何もしない）
+                // The original touch's cancel has not arrived yet. Wait briefly (this key does nothing in the meantime)
                 mode = .pending(target: target, lastPoint: windowPoint, ended: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap) { [weak self] in
                     self?.pendingTimedOut()
@@ -308,7 +308,7 @@ final class KeyTouchView: UIView {
         onBegan(start)
     }
 
-    /// 待っている間に、元のキーの取り消しが来なかった。別の指として、このキーで扱う
+    /// While waiting, the original key's cancel never came. Treat it as a different finger and handle it at this key
     private func pendingTimedOut() {
         guard case .pending(let target, let lastPoint, let ended) = mode, let tracking else { return }
         KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチは、キー（\(target.kind)）の取り消しが来なかったので、別の指とみなした")
@@ -345,7 +345,7 @@ final class KeyTouchView: UIView {
         case .own:
             finishOwn(at: tracking.location(in: self))
         case .pending(let target, _, _):
-            // 待っている間に指が離れた。取り消しが来るかもしれないので、決まるまで待つ
+            // The finger lifted while waiting. A cancel may still come, so wait until it is decided
             mode = .pending(target: target, lastPoint: windowPoint, ended: true)
         case .forwarding(let target):
             reset()
@@ -357,7 +357,7 @@ final class KeyTouchView: UIView {
 
     private func finishOwn(at point: CGPoint) {
         reset()
-        // キーの間のすき間（6pt）より外で離したら、ほかのキーの上とみなす
+        // If it lifted beyond the gap between keys (6pt), treat it as over another key
         KeyTouchStats.ended(overOtherKey: !bounds.insetBy(dx: -KeyboardView.spacing, dy: -KeyboardView.spacing).contains(point))
         onEnded(point, isInside(point))
     }
@@ -371,14 +371,14 @@ final class KeyTouchView: UIView {
             let duration = Int((ProcessInfo.processInfo.systemUptime - startTime) * 1000)
             self.tracking = nil
             if let follower = KeyTouchCoordinator.pendingFollower(of: self) {
-                // 新しいタッチが先に届いていた。それをこのキーのタッチの続きにする
+                // The new touch had arrived first. Make it the continuation of this key's touch
                 KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）→ キー（\(follower.kind)）の新しいタッチを続きにした")
                 KeyTouchStats.cancelled(continued: true)
                 mode = .continued
                 follower.confirmLink(to: self)
                 return
             }
-            // 続きが来るかもしれないので、少しだけ待つ。来なければ、何も入れずに終える
+            // A continuation may come, so wait briefly. If none comes, finish without entering anything
             KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）")
             mode = .awaitingContinuation
             DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap + KeyTouchLink.maxPrediction) { [weak self] in
@@ -388,7 +388,7 @@ final class KeyTouchView: UIView {
                 self.onCancelled()
             }
         case .forwarding(let target):
-            // 続きのタッチも取り消された。元のキーも何も入れずに終える
+            // The continuation touch was cancelled too. The original key also finishes without entering anything
             reset()
             target.continuationCancelled()
         default:
@@ -398,7 +398,7 @@ final class KeyTouchView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // 画面から外れたときは、タッチの終わりが届かないことがあるので、記録だけ捨てる
+        // When removed from the screen, the end of a touch may never arrive, so discard only the record
         if window == nil {
             reset()
         }
@@ -409,15 +409,15 @@ final class KeyTouchView: UIView {
         return true
     }
 
-    // MARK: - 引き継ぎ（ほかのキーから呼ばれる）
+    // MARK: - Hand-over (called from other keys)
 
-    /// 新しいタッチ（follower）が、このキーの取り消しを待っているか
+    /// Whether the new touch (follower) is waiting for this key's cancel
     fileprivate var pendingFollowerView: KeyTouchView?
 
-    /// 取り消しを待っているこのキーに、新しいタッチを続けてよいか。よければ続けて受ける
+    /// Whether a new touch may continue this key, which is awaiting a cancel. If so, receive it as the continuation
     func continueWith(_ follower: KeyTouchView) -> Bool {
         guard case .awaitingContinuation = mode else {
-            // まだ取り消されていない。取り消しが来たら結び付けられるよう、覚えておく
+            // Not cancelled yet. Remember it so they can be linked when the cancel arrives
             pendingFollowerView = follower
             return false
         }
@@ -426,7 +426,7 @@ final class KeyTouchView: UIView {
         return true
     }
 
-    /// 取り消されたキー（target）の続きになるのを待っているか
+    /// Whether it is waiting to become the continuation of the cancelled key (target)
     func isPending(on target: KeyTouchView) -> Bool {
         if case .pending(let pendingTarget, _, _) = mode {
             return pendingTarget === target
@@ -434,7 +434,7 @@ final class KeyTouchView: UIView {
         return false
     }
 
-    /// 取り消しが来て、結び付けが決まった（follower 側）
+    /// The cancel arrived and the link was decided (follower side)
     func confirmLink(to target: KeyTouchView) {
         guard case .pending(let pendingTarget, let lastPoint, let ended) = mode, pendingTarget === target else { return }
         KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、キー（\(target.kind)）の続きにした（新しいタッチが先に届いた）")
@@ -466,16 +466,16 @@ final class KeyTouchView: UIView {
 }
 
 extension KeyTouchCoordinator {
-    /// 取り消されたキー（target）を待っている新しいタッチ
+    /// The new touch waiting for the cancelled key (target)
     static func pendingFollower(of target: KeyTouchView) -> KeyTouchView? {
         defer { target.pendingFollowerView = nil }
-        // 待っていたタッチが、もう別の指として扱われていたら結び付けない
+        // If the waiting touch has already been handled as a different finger, do not link
         guard let follower = target.pendingFollowerView, follower.isPending(on: target) else { return nil }
         return follower
     }
 }
 
-/// 押している間だけ色を変える、タップのキー（機能キー・空白・゛゜小など）
+/// A tap key that changes color only while pressed (function keys, space, ゛゜小, and so on)
 struct PressKey<Content: View>: View {
     let color: Color
     let pressedColor: Color

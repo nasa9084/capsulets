@@ -1,13 +1,13 @@
 import UIKit
 
-/// テスト用の入力欄。キーボードが iOS の入力欄に対して行う操作（文字を入れる・消す・変換中の文字を出す）を、
-/// 文字列の上でまねる
+/// A text field for tests. It imitates, on a string, the operations the keyboard performs on an iOS text field
+/// (entering text, deleting, showing composing text)
 final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
-    /// カーソルより前の、確定した文字
+    /// Committed text before the cursor
     @Published private(set) var before = ""
-    /// カーソルより後ろの文字
+    /// Text after the cursor
     @Published private(set) var after = ""
-    /// 変換中（下線つき）の文字
+    /// Composing (underlined) text
     @Published private(set) var marked = ""
 
     var committed: String { before + after }
@@ -22,7 +22,7 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
         marked = ""
     }
 
-    /// アプリの側が入力欄を空にする（LINE で送信したときなど）。変換中の文字も一緒に消える
+    /// The app side empties the field (for example, when sent in LINE). The composing text is erased with it
     func clearByHostApp() {
         hidesContextDuringCompletion = false
         before = ""
@@ -38,7 +38,7 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
     var documentInputMode: UITextInputMode? { nil }
     var documentIdentifier = UUID()
 
-    /// 本物の入力欄と同じく、動かす量は UTF-16 の単位で数える（絵文字は 1 文字で 2 以上になる）
+    /// As in a real text field, the amounts to move are counted in UTF-16 units (an emoji counts as 2 or more for one character)
     func adjustTextPosition(byCharacterOffset offset: Int) {
         var remaining = abs(offset)
         if offset < 0 {
@@ -67,7 +67,7 @@ final class FakeTextProxy: NSObject, UITextDocumentProxy, ObservableObject {
 
     var hasText: Bool { !before.isEmpty || !marked.isEmpty || !after.isEmpty }
 
-    /// 変換中の文字があるときは、それと入れ替える（iOS の入力欄と同じ）
+    /// If there is composing text, replace it (same as an iOS text field)
     func insertText(_ text: String) {
         marked = ""
         before += text

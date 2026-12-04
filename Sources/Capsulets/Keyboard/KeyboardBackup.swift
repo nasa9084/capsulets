@@ -1,13 +1,13 @@
 import Foundation
 
-/// キーボードの定型文と設定を 1 つの JSON ファイルにする（別のアプリへ引き継ぐときに使う）。
+/// Turn the keyboard's snippets and settings into a single JSON file (used when carrying over to another app).
 ///
-/// 版 2 から、ユーザー辞書（登録した単語）も入れる。版 1 のファイル（単語なし）も読み込める。
+/// Since version 2, it also includes the user dictionary (registered words). Version 1 files (without words) can still be imported.
 ///
-/// 入れないもの:
-/// - 変換の学習（よく選ぶ変換）。キーボード拡張機能だけが読める場所にあり、アプリからは読めない。
-///   中身は打った言葉の記録なので、ファイルにして外に出すことはしない
-/// - フリック / QWERTY の切り替えと、最近使った絵文字。これもキーボード拡張機能の中にだけある
+/// What it does not include:
+/// - Conversion learning (frequently chosen conversions). It lives where only the keyboard extension can read, and the app cannot read it.
+///   Its contents are a record of the words typed, so it is not exported as a file
+/// - The flick / QWERTY switch and recently used emoji. These also exist only inside the keyboard extension
 struct KeyboardBackup: Codable, Equatable {
     struct Settings: Codable, Equatable {
         var accentColor: String?
@@ -15,29 +15,29 @@ struct KeyboardBackup: Codable, Equatable {
         var deleteFlickDistance: Double?
     }
 
-    /// ほかのデータのファイルと取り違えないための印
+    /// A marker so that it is not mistaken for another data file
     var kind = "keyboard"
     var version = KeyboardBackup.currentVersion
     var exportedAt: Double
     var snippets: [String]
     var settings: Settings
-    /// 登録した単語（版 1 のファイルにはない）
+    /// Registered words (not in version 1 files)
     var userDictionary: [Word]? = nil
 
-    /// ファイルに入れる単語の形（ID は入れない。読み込むときに付け直す）
+    /// The shape of a word put in the file (no ID; one is assigned again on import)
     struct Word: Codable, Equatable {
         var word: String
         var reading: String
     }
 
     static let currentVersion = 2
-    /// 読み込むファイルの大きさの上限
+    /// Maximum size of a file to import
     static let maxFileSize = 5 * 1024 * 1024
     static let maxSnippets = 1000
-    /// 定型文 1 つあたりの文字数の上限
+    /// Maximum number of characters per snippet
     static let maxSnippetLength = 10000
 
-    /// 今の定型文と設定
+    /// The current snippets and settings
     static func current(date: Date = Date()) -> KeyboardBackup {
         KeyboardBackup(
             exportedAt: date.timeIntervalSince1970,
@@ -55,8 +55,8 @@ struct KeyboardBackup: Codable, Equatable {
         try BackupFile.encoder().encode(self)
     }
 
-    /// 読み込んだファイルを確かめて、保存してよい形にする。
-    /// 選択肢にない設定の値は読み込まない（今の設定のままにする）
+    /// Validate the imported file and turn it into a form that is safe to save.
+    /// Setting values that are not among the choices are not imported (the current setting is kept)
     static func decode(_ data: Data) throws -> KeyboardBackup {
         let notBackup = BackupFile.ReadError.notBackup("キーボード")
         guard var backup = try? JSONDecoder().decode(KeyboardBackup.self, from: data),
@@ -66,7 +66,7 @@ struct KeyboardBackup: Codable, Equatable {
         guard backup.snippets.count <= maxSnippets,
               backup.snippets.allSatisfy({ $0.count <= maxSnippetLength })
         else { throw notBackup }
-        // 単語は、多すぎるファイルは断る。決まりに合わない単語と重複は読み込まない
+        // Reject a file with too many words. Words that violate the rules and duplicates are not imported
         if let words = backup.userDictionary {
             guard words.count <= UserDictionary.maxEntries else { throw notBackup }
             backup.userDictionary = UserDictionary.sanitized(words.map { UserDictionaryEntry(word: $0.word, reading: $0.reading) })
@@ -88,12 +88,12 @@ struct KeyboardBackup: Codable, Equatable {
         return backup
     }
 
-    /// まだない定型文（同じ文のもの）の数
+    /// The number of snippets not yet present (those with the same text)
     func newSnippetCount(existing: [Snippet]) -> Int {
         mergedSnippets(into: existing).count - existing.count
     }
 
-    /// 今の定型文の後ろに、まだない定型文だけを足したもの（今の定型文は消さない）
+    /// The current snippets followed by only the snippets not yet present (existing snippets are not deleted)
     func mergedSnippets(into existing: [Snippet]) -> [Snippet] {
         var texts = Set(existing.map(\.text))
         var result = existing
@@ -107,12 +107,12 @@ struct KeyboardBackup: Codable, Equatable {
         (userDictionary ?? []).map { UserDictionaryEntry(word: $0.word, reading: $0.reading) }
     }
 
-    /// まだない単語（表記とよみが同じものはあるとみなす）の数。上限を超える分は数えない
+    /// The number of words not yet present (words with the same written form and reading are considered present). Those beyond the limit are not counted
     func newWordCount(existing: [UserDictionaryEntry]) -> Int {
         UserDictionary.merged(dictionaryEntries, into: existing).added
     }
 
-    /// 定型文と単語を足し、設定を置き換える（今の定型文・単語は消さない）
+    /// Add the snippets and words and replace the settings (existing snippets and words are not deleted)
     func apply() {
         SnippetStore.save(mergedSnippets(into: SnippetStore.load()))
         if userDictionary != nil {

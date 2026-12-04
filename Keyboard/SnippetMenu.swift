@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// 地球儀キーの長押しで出す定型文リストの状態
+/// State of the snippet list shown by long-pressing the globe key
 final class SnippetMenuModel: ObservableObject {
     @Published var isVisible = false
     @Published var snippets: [Snippet] = []
-    /// 指が乗っている行
+    /// The row the finger is on
     @Published var hovered: Int?
     var keyboardWidth: CGFloat = 0
-    /// リストの左端（地球儀キーのすぐ右）
+    /// Left edge of the list (just right of the globe key)
     var minX: CGFloat = 0
 
     func show(keyboardWidth: CGFloat, minX: CGFloat) {
         self.keyboardWidth = keyboardWidth
         self.minX = minX
-        // 開くたびに読み直して、アプリでの編集をすぐ反映する
+        // Reload each time it opens so edits in the app are reflected immediately
         snippets = Array(SnippetStore.load().prefix(SnippetMenuLayout.maxRows))
         hovered = nil
         isVisible = true
@@ -32,7 +32,7 @@ final class SnippetMenuModel: ObservableObject {
     }
 }
 
-/// リストの位置。地球儀キーの右側に、下ぞろえで並べる
+/// Position of the list. Placed to the right of the globe key, aligned at the bottom
 enum SnippetMenuLayout {
     static let rowHeight: CGFloat = 38
     static let maxRows = Int((KeyboardView.totalHeight - KeyboardView.padding * 2) / rowHeight)
@@ -48,23 +48,23 @@ enum SnippetMenuLayout {
         )
     }
 
-    /// 指の位置にある行。リストまで指が来ていなければ nil
+    /// The row at the finger's position. nil if the finger has not reached the list
     static func index(at point: CGPoint, keyboardWidth: CGFloat, minX: CGFloat, rows: Int) -> Int? {
         guard rows > 0 else { return nil }
         let frame = frame(keyboardWidth: keyboardWidth, minX: minX, rows: rows)
         guard point.x >= frame.minX else { return nil }
-        // リストより上まで指が行っても、一番上の行を選んだままにする
+        // Even if the finger goes above the list, keep the top row selected
         let row = Int(((point.y - frame.minY) / rowHeight).rounded(.down))
         return min(max(row, 0), rows - 1)
     }
 }
 
-/// このキーボードが入っているアプリ。分けたアプリ（キーボードだけのアプリ）でも、そのアプリの名前を出すために使う
+/// The app this keyboard is contained in. Used to show that app's name even in a split-out app (the keyboard-only app)
 enum ContainingApp {
-    /// ホーム画面に出る名前。拡張機能の外（テスト用のアプリなど）や、読めなかったときは Capsulets
+    /// The name shown on the home screen. Capsulets when outside the extension (such as the test app) or when it could not be read
     static let name: String = {
         let url = Bundle.main.bundleURL
-        // 拡張機能は <アプリ>.app/PlugIns/<拡張機能>.appex に入っている
+        // An extension lives in <app>.app/PlugIns/<extension>.appex
         guard url.pathExtension == "appex",
               let app = Bundle(url: url.deletingLastPathComponent().deletingLastPathComponent()),
               let name = (app.localizedInfoDictionary?["CFBundleDisplayName"]
@@ -75,7 +75,7 @@ enum ContainingApp {
     }()
 }
 
-/// 定型文リスト。指を乗せた行が青くなり、離すと入力される
+/// The snippet list. The row the finger is on turns blue, and lifting enters it
 struct SnippetMenu: View {
     @ObservedObject var model: SnippetMenuModel
     @Environment(\.keyboardAccent) private var accent
@@ -121,7 +121,7 @@ struct SnippetMenu: View {
     }
 }
 
-/// 地球儀キー。タップでフリックと QWERTY の切り替え、長押しで定型文リスト
+/// The globe key. Tap switches between flick and QWERTY, long press shows the snippet list
 struct GlobeKey: View {
     let menu: SnippetMenuModel
     let keyboardWidth: CGFloat
@@ -132,7 +132,7 @@ struct GlobeKey: View {
 
     @State private var isPressed = false
 
-    /// 長押しの待ち時間。描き直しを起こさないよう、参照で持つ
+    /// Long-press wait time. Held by reference so it does not trigger a redraw
     private final class Touch {
         var timer: Timer?
 
@@ -151,7 +151,7 @@ struct GlobeKey: View {
             }
             .foregroundStyle(Color.primary)
             .accessibilityHidden(true)
-            // タッチは UIKit で受ける（KeyTouch.swift）。リストの上で指をすべらせても、このキーがタッチを持ち続ける
+            // Touches are received with UIKit (KeyTouch.swift). Even if the finger slides over the list, this key keeps the touch
             .overlay {
                 KeyTouchSurface(
                     identifier: "globe",
@@ -199,7 +199,7 @@ struct GlobeKey: View {
         }
     }
 
-    /// キーの中の位置を、キーボード全体の位置にする（定型文リストはキーボード全体の座標で並べている）
+    /// Convert a position inside the key to a position in the whole keyboard (the snippet list is laid out in whole-keyboard coordinates)
     private func keyboardPoint(_ point: CGPoint, _ geometry: GeometryProxy) -> CGPoint {
         let frame = geometry.frame(in: .named(KeyboardView.coordinateSpace))
         return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)

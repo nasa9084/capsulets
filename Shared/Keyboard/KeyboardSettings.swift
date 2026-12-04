@@ -1,12 +1,12 @@
 import Foundation
 import SwiftUI
 
-/// キーボードの設定（アプリで変えて、キーボード拡張機能が読む。App Group の UserDefaults）
+/// Keyboard settings (changed in the app and read by the keyboard extension; App Group UserDefaults)
 enum KeyboardSettings {
     private static let storage = CapsuletStorage(prefix: "keyboard")
     private static let deleteFlickDistanceKey = "deleteFlickDistance"
 
-    /// 削除キーの行削除フリックと判定する指の移動距離（pt）の選択肢
+    /// The choices for the finger movement distance (pt) that counts as the delete key's line-delete flick
     static let deleteFlickDistanceChoices: [(title: String, distance: Double)] = [
         ("敏感", 16),
         ("ふつう", 32),
@@ -15,11 +15,11 @@ enum KeyboardSettings {
     ]
     static let defaultDeleteFlickDistance: Double = 32
 
-    // MARK: - 色
+    // MARK: - Colors
 
     private static let accentColorKey = "accentColor"
 
-    /// フリックの表示・候補の選択・確定キーに使う色の選択肢。値は 16 進の RGB
+    /// The choices of colors used for flick display, candidate selection, and the confirm key. Values are hex RGB
     static let accentColorChoices: [(title: String, hex: String)] = [
         ("青", "3478F6"),
         ("水色", "32ADE6"),
@@ -32,11 +32,11 @@ enum KeyboardSettings {
     ]
     static let defaultAccentColor = "3478F6"
 
-    // MARK: - 広い画面での位置
+    // MARK: - Position on wide screens
 
     private static let wideAlignmentKey = "wideAlignment"
 
-    /// iPhone Duo の内側の画面など、横に広いときにキーボードを寄せる位置
+    /// Where to place the keyboard when the screen is wide, such as the inner screen of the iPhone Duo
     enum WideAlignment: String, CaseIterable {
         case leading, center, trailing
 
@@ -79,7 +79,7 @@ enum KeyboardSettings {
 }
 
 extension Color {
-    /// 16 進の RGB（"3478F6"）から作る
+    /// Build from a hex RGB ("3478F6")
     init(hex: String) {
         let value = UInt32(hex, radix: 16) ?? 0x3478F6
         self.init(

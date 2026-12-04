@@ -1,18 +1,18 @@
 import SwiftUI
 
-/// キーボードの試し打ちの欄と設定（使い方の説明文は docs/keyboard-guide.md に置いてある）
+/// The keyboard's test-typing field and settings (the usage instructions are in docs/keyboard-guide.md)
 struct KeyboardGuideView: View {
     @State private var text = ""
     @State private var deleteFlickDistance = KeyboardSettings.deleteFlickDistance
     @State private var accentColor = KeyboardSettings.accentColor
     @State private var wideAlignment = KeyboardSettings.wideAlignment
-    // データの書き出し・読み込み（別のアプリへの引き継ぎ用）
+    // Exporting and importing data (for carrying over to another app)
     @State private var backupDocument: JSONBackupDocument?
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var pendingImport: KeyboardBackup?
     @State private var backupMessage: String?
-    // 変換の学習を消す
+    // Clear conversion learning
     @State private var isConfirmingLearningReset = false
     @State private var learningResetStatus = LearningReset.status(requested: LearningReset.requestedAt, done: LearningReset.doneAt)
 
@@ -168,7 +168,7 @@ struct KeyboardGuideView: View {
         }
     }
 
-    /// 学習を消すよう頼んだあとの状態。消したかどうかは、キーボードにフルアクセスがあるときだけ分かる
+    /// The state after asking for learning to be cleared. Whether it was cleared is known only when the keyboard has Full Access
     private var learningResetText: String? {
         switch learningResetStatus {
         case .none:
@@ -188,7 +188,7 @@ struct KeyboardGuideView: View {
         let added = backup.newSnippetCount(existing: SnippetStore.load())
         let addedWords = backup.newWordCount(existing: UserDictionaryStore.load())
         backup.apply()
-        // 画面の選択も、保存し直した設定に合わせる（onChange で同じ値をもう一度保存するだけ）
+        // Make the screen's selection match the re-saved setting too (this only saves the same value again via onChange)
         accentColor = KeyboardSettings.accentColor
         wideAlignment = KeyboardSettings.wideAlignment
         deleteFlickDistance = KeyboardSettings.deleteFlickDistance

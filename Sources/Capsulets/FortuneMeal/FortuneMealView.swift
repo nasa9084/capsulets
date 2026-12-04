@@ -14,7 +14,7 @@ struct FortuneMealView: View {
     @Environment(\.openURL) private var openURL
     @State private var isRolling = false
     @State private var hapticTrigger = 0
-    // データの書き出し・読み込み（別のアプリへの引き継ぎ用）
+    // Exporting and importing data (for carrying over to another app)
     @State private var backupDocument: JSONBackupDocument?
     @State private var isExporting = false
     @State private var isImporting = false
@@ -28,7 +28,7 @@ struct FortuneMealView: View {
     ]
 
     private var selectedMeals: [Meal] { meals.filter(\.isSelected) }
-    /// 画面に出す順番。保存順（追加順）はそのままにして、表示だけ並べ替える
+    /// The order shown on screen. Keep the saved order (order of addition) as is, and only sort the display
     private var displayedMeals: [Meal] {
         switch sortOrder {
         case .added:
@@ -109,15 +109,15 @@ struct FortuneMealView: View {
                 }
             }
         }
-        // プリセットは画面上端に固定する。
-        // List の行の中に置くと、行内の contextMenu が先頭の1つしか効かないため
+        // Pin the presets to the top of the screen.
+        // If placed inside a List row, the contextMenu inside the row works only for the first one
         .safeAreaInset(edge: .top, spacing: 0) {
             presetBar
         }
-        // 結果とボタンは画面下端に固定し、リストだけがスクロールする
+        // Pin the result and the button to the bottom of the screen, so only the list scrolls
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 12) {
-                // 結果はくじを引いたあとだけ表示する
+                // Show the result only after a draw
                 if isRolling || result != nil {
                     resultView
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -148,7 +148,7 @@ struct FortuneMealView: View {
                 MealEditView(meal: $meals[i])
             }
         }
-        .sensoryFeedback(.success, trigger: hapticTrigger) // 決まった瞬間に振動
+        .sensoryFeedback(.success, trigger: hapticTrigger) // Vibrate the moment it is decided
         .fileExporter(
             isPresented: $isExporting,
             document: backupDocument,
@@ -187,7 +187,7 @@ struct FortuneMealView: View {
         }
     }
 
-    // MARK: - 部品
+    // MARK: - Parts
 
     private var presetBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -276,13 +276,13 @@ struct FortuneMealView: View {
         .disabled(selectedMeals.isEmpty || isRolling)
     }
 
-    // MARK: - 処理
+    // MARK: - Actions
 
     private func draw() {
         guard !selectedMeals.isEmpty, !isRolling else { return }
         isRolling = true
         Task {
-            // 候補をパラパラ切り替えて、だんだん遅くする演出
+            // An effect that flips through the candidates rapidly and gradually slows down
             for i in 0..<14 {
                 result = selectedMeals.randomElement()?.name
                 try? await Task.sleep(for: .milliseconds(40 + i * 15))
@@ -303,7 +303,7 @@ struct FortuneMealView: View {
 
     private var existingMealIDs: Set<UUID> { Set(meals.map(\.id)) }
 
-    /// 今の選択がプリセットの内容とぴったり同じなら、そのプリセットを強調表示する
+    /// If the current selection exactly matches a preset's contents, highlight that preset
     private func isActive(_ preset: Preset) -> Bool {
         let ids = preset.mealIDs.intersection(existingMealIDs)
         return !ids.isEmpty && ids == Set(selectedMeals.map(\.id))
@@ -340,7 +340,7 @@ struct FortuneMealView: View {
         if let saved = FortuneMealStore.loadPresets() {
             presets = saved
         } else {
-            // 初回だけ、名前が一致する候補でデフォルトのプリセットを作る
+            // Only the first time, create the default preset from candidates whose names match
             presets = defaultPresets.compactMap { def in
                 let ids = Set(meals.filter { def.meals.contains($0.name) }.map(\.id))
                 return ids.isEmpty ? nil : Preset(name: def.name, mealIDs: ids)
@@ -352,7 +352,7 @@ struct FortuneMealView: View {
         FortuneMealStore.saveMeals(meals)
     }
 
-    /// 候補・プリセット・並び順を 1 つのファイルに書き出す（別のアプリへ引き継ぐときに使う）
+    /// Write the candidates, presets, and sort order to a single file (used when carrying over to another app)
     private func exportData() {
         do {
             backupDocument = JSONBackupDocument(
@@ -365,7 +365,7 @@ struct FortuneMealView: View {
     }
 
     private func applyImport(_ export: FortuneMealStore.Export) {
-        // 置き換えた内容は onChange で保存される
+        // The replaced content is saved by onChange
         meals = export.meals
         presets = export.presets
         if let order = export.sortOrder.flatMap(SortOrder.init(rawValue:)) {
@@ -394,7 +394,7 @@ enum SortOrder: String, CaseIterable {
 }
 
 extension Meal {
-    /// 名前順に並べるためのキー。漢字も読み（ひらがな）に直して五十音順にする
+    /// The key for sorting by name. Convert kanji to their readings (hiragana) and sort in gojuon order
     var sortKey: String {
         let text = name as NSString
         let tokenizer = CFStringTokenizerCreate(
@@ -411,7 +411,7 @@ extension Meal {
             let token = text.substring(with: NSRange(location: range.location, length: range.length))
             if let latin = CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription) as? String,
                token.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) {
-                // 漢字を含む語だけ、ローマ字の読みをひらがなに戻して使う
+                // Only for words containing kanji, convert the romanized reading back to hiragana and use that
                 reading += latin.applyingTransform(.latinToHiragana, reverse: false) ?? token
             } else {
                 reading += token
@@ -421,18 +421,18 @@ extension Meal {
         if lastEnd < text.length {
             reading += text.substring(from: lastEnd)
         }
-        // カタカナもひらがなにそろえる
+        // Normalize katakana to hiragana too
         return reading.applyingTransform(.hiraganaToKatakana, reverse: true) ?? reading
     }
 }
 
-/// 候補リストの1行
+/// One row of the candidate list
 struct MealRow: View {
     @Binding var meal: Meal
     var onEdit: () -> Void
 
     var body: some View {
-        // 1行に2つボタンを置くので borderless にする（行全体が1つのボタンにならないように）
+        // Two buttons sit in one row, so use borderless (so the whole row does not become a single button)
         HStack {
             Button {
                 meal.isSelected.toggle()
@@ -443,7 +443,7 @@ struct MealRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(meal.name)
                             .foregroundStyle(.primary)
-                        // お店が登録されていれば、名前の下に灰色で小さく出す
+                        // If a shop is registered, show it small in gray under the name
                         if meal.mapsURL != nil {
                             Label(
                                 meal.placeIsLink ? "Google Mapsのお店" : (meal.place ?? ""),
@@ -474,7 +474,7 @@ struct EditTarget: Identifiable {
     let id: UUID
 }
 
-/// 候補の名前・お店・メモを編集する画面
+/// The screen to edit a candidate's name, shop, and memo
 struct MealEditView: View {
     @Binding var meal: Meal
     @Environment(\.dismiss) private var dismiss
@@ -517,7 +517,7 @@ struct MealEditView: View {
 }
 
 private extension Binding where Value == String? {
-    /// 空文字は nil として保存する
+    /// Save an empty string as nil
     var orEmpty: Binding<String> {
         Binding<String>(
             get: { wrappedValue ?? "" },

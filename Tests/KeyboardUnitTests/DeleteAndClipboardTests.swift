@@ -12,7 +12,7 @@ final class DeleteLineTests: XCTestCase {
         state.proxyOverride = proxy
     }
 
-    /// 行頭・行末までの削除は、入力欄への反映を少し待ちながら進むので、終わるまで待つ
+    /// Deleting to the start or end of the line proceeds while waiting briefly for it to be reflected in the text field, so wait until it finishes
     private func settle() async throws {
         try await Task.sleep(for: .milliseconds(400))
     }
@@ -73,7 +73,7 @@ final class DeleteLineTests: XCTestCase {
         XCTAssertEqual(proxy.committed, "ab")
     }
 
-    /// 絵文字は入力欄の数え方（UTF-16）だと 2 以上になる。行末まで、ちょうど消えること
+    /// An emoji counts as 2 or more in the text field's counting (UTF-16). It must delete exactly up to the end of the line
     func testDeleteToLineEndWithEmoji() async throws {
         proxy.reset(before: "a", after: "😀👨‍👩‍👧x\ny")
         state.deleteToLineEnd()

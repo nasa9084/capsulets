@@ -1,7 +1,7 @@
 import XCTest
 @testable import AppTestHost
 
-/// Bundle ID から App Group ID を組み立てる部分
+/// The part that builds the App Group ID from the Bundle ID
 final class AppGroupTests: XCTestCase {
     func testCapsuletsKeyboardExtensionUsesBaseGroup() {
         XCTAssertEqual(AppGroup.groupID(forBundleID: "com.nasa9084.capsulets.Keyboard"), "group.com.nasa9084.capsulets")

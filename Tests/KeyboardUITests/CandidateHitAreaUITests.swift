@@ -1,20 +1,20 @@
 import XCTest
 
-/// 候補の欄の、押して反応する範囲。セルの中心（文字の上）だけでなく、文字のない所を押しても選ばれるか。
+/// The area of the candidate strip that responds to presses. Whether pressing places without text, not just the cell's center (over the text), selects it.
 ///
-/// 実機では、候補を押しても何も起きないことがある（字画の多い漢字ほど反応しやすい印象）。
-/// これはテスト用アプリ（ふつうのアプリの中のキーボード）の上でのテストなので、
-/// キーボード拡張機能に特有の現象は再現しないかもしれない（拡張機能そのものは KeyboardExtensionE2ETests）
+/// On real devices, pressing a candidate sometimes does nothing (it seems more likely with kanji of many strokes).
+/// These are tests on the test app (a keyboard inside an ordinary app),
+/// so phenomena specific to the keyboard extension may not reproduce (the extension itself is tested in KeyboardExtensionE2ETests)
 final class CandidateHitAreaUITests: KeyboardUITestCase {
     override func setUp() {
         super.setUp()
-        // 1 つのテストで何度もやり直すので、既定（180 秒）より長く取る
+        // One test repeats many times, so allow longer than the default (180 seconds)
         executionTimeAllowance = 600
     }
 
-    /// 候補の欄のセルの範囲。accessibility が返す枠は文字の大きさだけなので、
-    /// 製品のセルの形（左右に 12pt の余白、高さは欄いっぱいの 34pt）に広げて、押せるはずの範囲を作る
-    /// scale: テスト用アプリがキーボードを縮めて出しているときの倍率（広い画面のテスト）
+    /// The extent of a candidate cell in the strip. The frame accessibility returns is only the size of the text,
+    /// so widen it to the product's cell shape (12pt margins on each side, and the strip's full 34pt height) to make the range that should be pressable
+    /// scale: the ratio at which the test app shrinks the keyboard (for wide-screen tests)
     static func cellArea(_ element: XCUIElement, scale: CGFloat = 1) -> CGRect {
         let text = element.frame
         guard element.identifier.hasPrefix("candidate-") else { return text }
@@ -22,13 +22,13 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         return CGRect(x: text.midX - width / 2, y: text.midY - 17 * scale, width: width, height: 34 * scale)
     }
 
-    /// 起動時の設定から、テスト用アプリがキーボードを縮めている倍率を出す
+    /// From the launch settings, work out the ratio at which the test app shrinks the keyboard
     func scale(_ settings: [String: String]) -> CGFloat {
         guard let width = settings["HOST_WIDTH"].flatMap(Double.init) else { return 1 }
         return min(1, app.windows.firstMatch.frame.width / CGFloat(width))
     }
 
-    /// セルの中の場所（セルの左上からの pt）
+    /// A position inside the cell (pt from the cell's top-left)
     struct Spot {
         let name: String
         let offset: (CGRect) -> CGVector
@@ -46,7 +46,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         Spot(name: "下の端") { CGVector(dx: $0.width / 2, dy: $0.height - 2) },
     ]
 
-    /// 画面の座標で押す（要素の中心ではなく）
+    /// Press at screen coordinates (not the center of the element)
     func tap(at point: CGPoint) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
     }
@@ -57,7 +57,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         tap(at: CGPoint(x: frame.minX + offset.dx, y: frame.minY + offset.dy))
     }
 
-    /// 候補の欄に出ている候補のうち、条件に合うもの
+    /// The candidates shown in the strip that satisfy the condition
     func candidate(where match: (String) -> Bool) -> XCUIElement? {
         let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
         for index in 0..<min(cells.count, 15) {
@@ -67,7 +67,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         return nil
     }
 
-    /// 読みを打ち、条件に合う候補のセルの、いろいろな場所を押す。どの場所でも確定すること
+    /// Type a reading and press various positions of the cell of a matching candidate. It must commit at every position
     func checkSpots(
         _ spots: [Spot] = CandidateHitAreaUITests.spots, settings: [String: String] = [:],
         type reading: String, kind: String, match: @escaping (String) -> Bool,
@@ -94,31 +94,31 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         print("HIT[\(kind)]\n" + results.map { "HIT   " + $0 }.joined(separator: "\n"))
     }
 
-    // MARK: - 文字の形
+    // MARK: - Shapes of characters
 
-    /// 字画の少ない 1 文字（「い」→「井」「胃」など）
+    /// A single character with few strokes ("い" → "井", "胃", and so on)
     func testSparseOneCharacterCandidate() {
         checkSpots(type: "い", kind: "1文字") { $0.count == 1 && $0 != "い" }
     }
 
-    /// ひらがなそのものの候補（文字の形がいちばん細い）
+    /// A candidate that is hiragana itself (the thinnest character shape)
     func testHiraganaCandidate() {
         checkSpots(type: "い", kind: "ひらがな") { $0 == "い" }
     }
 
-    /// 字画の多い、長い候補（「かんじ」→「漢字」「感じ」）
+    /// A long candidate with many strokes ("かんじ" → "漢字", "感じ")
     func testWideKanjiCandidate() {
         checkSpots(type: "かんし", kind: "漢字") { label in
             label.count >= 2 && label.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
         }
     }
 
-    // MARK: - 欄の中の位置
+    // MARK: - Positions in the strip
 
-    /// 左端（画面の端）の候補の左側と、見えている最後の候補の右側
+    /// The left side of the leftmost candidate (the screen edge), and the right side of the last visible candidate
     func testFirstAndLastVisibleCandidates() {
-        // 見えているかは、キーボードを置いた範囲（keyboard-area）の右端で決める。
-        // テスト用アプリでは、キーボード（約 381pt）が画面（466pt）より狭いので、画面の右端では欄の外の候補を選んでしまう
+        // Whether it is visible is decided by the right edge of the area where the keyboard is placed (keyboard-area).
+        // In the test app, the keyboard (about 381pt) is narrower than the screen (466pt), so at the screen's right edge a candidate outside the strip would be chosen
         let keyboardRight = {
             let area = self.element("keyboard-area")
             return area.exists ? area.frame.maxX : self.app.windows.firstMatch.frame.maxX
@@ -130,8 +130,8 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
                 XCTAssertTrue(element("candidate-0").waitForExistence(timeout: 15))
                 var target = element("candidate-0")
                 if pick == -1 {
-                    // 1 つずつ問い合わせると遅いので、番号で直接たどり、欄からはみ出たところでやめる
-                    // （製品は欄に見えている候補だけを accessibility に出すので、exists でも止まる）
+                    // Asking one by one is slow, so walk by index directly and stop when it goes past the strip
+                    // (the product exposes only the candidates visible in the strip to accessibility, so it stops with exists too)
                     let right = keyboardRight()
                     for index in 1..<10 {
                         let cell = element("candidate-\(index)")
@@ -151,7 +151,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         }
     }
 
-    /// 欄を横にスクロールしたあとに出てきた候補
+    /// Candidates that appear after scrolling the strip sideways
     func testCandidateAfterScrolling() {
         launch()
         typeKana("かんし")
@@ -159,12 +159,12 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 15))
         let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -250, dy: 0)))
-        // スクロールしただけでは選ばれない
+        // Merely scrolling does not select
         XCTAssertFalse(wait(for: element("marked"), "label == %@", "M:", timeout: 1.5), "スクロールで候補が選ばれた")
-        // 見えているかは、キーボードを置いた範囲（keyboard-area）で決める。
-        // 製品は欄に全部見えている候補だけを accessibility に出すので、途中の番号が無くても止めずに全部見る
+        // Whether it is visible is decided by the area where the keyboard is placed (keyboard-area).
+        // The product exposes to accessibility only candidates fully visible in the strip, so do not stop at a missing index; look at all of them
         let area = element("keyboard-area").exists ? element("keyboard-area").frame : app.windows.firstMatch.frame
-        // スクロールが止まるのを待つ（UIKit の欄は、指を離したあとも少し動く）
+        // Wait for scrolling to stop (a UIKit strip keeps moving a little after the finger lifts)
         Thread.sleep(forTimeInterval: 1.5)
         let cells = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'candidate-[0-9]+'"))
         var seen: [String] = []
@@ -174,7 +174,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
             guard cell.exists else { continue }
             let text = cell.frame
             seen.append("\(cell.identifier) \(cell.label) \(text) hittable=\(cell.isHittable)")
-            // 文字の中心が欄（キーボードを置いた範囲）の中にあり、左端の候補でないもの
+            // The center of the text is inside the strip (the area where the keyboard is placed) and it is not the leftmost candidate
             if target == nil, cell.identifier != "candidate-0",
                text.midX > area.minX + 20, text.midX < area.maxX - 20 {
                 target = cell
@@ -189,24 +189,24 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         XCTAssertTrue(committed.hasPrefix(label), "押した候補と違うものが入った: \(committed)（候補 \(label)）")
     }
 
-    /// 候補のない所（欄の左端の余白、2 つのセルの境目）。落ちないこと、境目では隣のどちらかが選ばれること
+    /// Places with no candidate (the margin at the strip's left end, the boundary between two cells). It must not crash, and at a boundary one of the two neighbors is selected
     func testBlankAreasDoNotCrash() {
         launch()
         typeKana("い")
         let first = element("candidate-0")
         XCTAssertTrue(first.waitForExistence(timeout: 15))
         let frame = Self.cellArea(first)
-        // 欄の左端の余白（最初の候補より左）
+        // The margin at the strip's left end (left of the first candidate)
         tap(at: CGPoint(x: frame.minX - 2, y: frame.midY))
         XCTAssertEqual(app.state, .runningForeground, "落ちた")
         XCTAssertTrue(element("flick-あ").exists)
-        // セルの境目。どちらかが選ばれる（何も選ばれない、ということがないか）
+        // The boundary between cells. One of them is selected (check that nothing being selected does not happen)
         tap(at: CGPoint(x: frame.maxX, y: frame.midY))
         XCTAssertEqual(app.state, .runningForeground, "落ちた")
         XCTAssertTrue(wait(for: element("marked"), "label == %@", "M:", timeout: 5), "セルの境目を押しても、どちらも選ばれない")
     }
 
-    // MARK: - クリップボードのボタン
+    // MARK: - Clipboard button
 
     func testClipboardButtonSpots() {
         for spot in Self.spots {
@@ -221,7 +221,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         }
     }
 
-    /// クリップボードのボタンより右の、何もない所。何も入らないこと
+    /// The empty area to the right of the clipboard button. Nothing must be entered
     func testEmptyAreaRightOfClipboardDoesNothing() {
         launch(before: "前", clipboard: "コピー")
         let button = element("candidate-clipboard")
@@ -233,7 +233,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    // MARK: - 広い画面
+    // MARK: - Wide screen
 
     func testWideLayoutSpots() {
         let corners = [Self.spots[1], Self.spots[4], Self.spots[6]]
@@ -245,7 +245,7 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
         }
     }
 
-    // MARK: - 候補の一覧（変換キーで開く）
+    // MARK: - Candidate list (opened with the convert key)
 
     func testPanelCandidateSpots() {
         for spot in [Self.spots[0], Self.spots[1], Self.spots[4], Self.spots[5], Self.spots[6]] {
@@ -264,9 +264,9 @@ final class CandidateHitAreaUITests: KeyboardUITestCase {
     }
 }
 
-/// PR のたびに動かす、候補の欄の押せる範囲の確かめ（スイート smoke）
+/// Check of the strip's pressable area that runs on every PR (suite smoke)
 final class CandidateHitAreaSmokeUITests: KeyboardUITestCase {
-    /// 字画の少ない 1 文字の候補の、文字のない角（左の余白の下のほう）を押しても確定する
+    /// Pressing the empty corner (the lower part of the left margin) of a single-character candidate with few strokes also commits it
     func testCornerOfSparseCandidateCommits() {
         launch()
         typeKana("い")
