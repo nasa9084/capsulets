@@ -88,4 +88,39 @@ final class KeyboardLifecycleTests: XCTestCase {
         XCTAssertEqual(KeyboardState.liveCount, baseline, "a controller that was never shown must not hold a KeyboardState")
         keptByIOS.removeAll()
     }
+
+    /// The displayed count is worked out from the live controllers, so a shown controller that iOS releases
+    /// without viewWillDisappear / viewDidDisappear cannot leave it stuck above zero
+    func testVisibleCountDropsWhenAShownControllerIsReleasedWithoutDisappearing() async {
+        let baseline = KeyboardViewController.visibleCount
+        let stateBaseline = KeyboardState.liveCount
+        autoreleasepool {
+            let controller = KeyboardViewController()
+            controller.loadViewIfNeeded()
+            controller.viewWillAppear(false)
+            XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        }
+        await drainMainQueue()
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+        XCTAssertEqual(KeyboardState.liveCount, stateBaseline)
+    }
+
+    /// A controller iOS keeps after hiding it is not counted as displayed (and so does not block the memory restart forever)
+    func testHiddenControllerKeptAliveIsNotCountedAsVisible() {
+        let baseline = KeyboardViewController.visibleCount
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        controller.viewWillAppear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        controller.viewWillDisappear(false)
+        controller.viewDidDisappear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+        // Shown again: the same controller counts once, not twice
+        controller.viewWillAppear(false)
+        controller.viewWillAppear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        controller.viewWillDisappear(false)
+        controller.viewDidDisappear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+    }
 }

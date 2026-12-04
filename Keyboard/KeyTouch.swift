@@ -240,7 +240,7 @@ final class KeyTouchView: UIView {
     /// and re-deliver the same finger again as yet another new touch
     var canBeContinued: Bool {
         switch mode {
-        case .own, .awaitingContinuation: true
+        case .own, .awaitingContinuation, .continued: true
         default: false
         }
     }
@@ -283,6 +283,18 @@ final class KeyTouchView: UIView {
 
     /// Drop the current touch without entering anything (its end will never arrive). Keeps the touch tally balanced
     private func abandon() {
+        switch mode {
+        case .own, .continued:
+            KeyTouchStats.abandoned()
+        case .awaitingContinuation:
+            KeyTouchStats.cancelled(continued: false)
+        case .forwarding(let target):
+            reset()
+            target.continuationCancelled(by: self)
+            return
+        default:
+            break
+        }
         reset()
     }
 
@@ -338,6 +350,9 @@ final class KeyTouchView: UIView {
         switch mode {
         case .idle:
             break
+        case .awaitingContinuation, .continued:
+            // iOS re-delivered the cancelled finger on this same key
+            return resumeOwn(id, at: windowPoint, time: time)
         default:
             return false
         }
@@ -351,6 +366,7 @@ final class KeyTouchView: UIView {
                     // The original touch was already cancelled (the cancel arrived first). Link them right away
                     mode = .forwarding(target: target)
                     KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、取り消されたキー（\(target.kind)）の続きにした（\(Int(distance))pt）")
+                    target.continuationMoved(by: self, to: windowPoint, time: time)
                     return true
                 }
                 // The original touch's cancel has not arrived yet. Wait briefly (this key does nothing in the meantime)
@@ -367,6 +383,23 @@ final class KeyTouchView: UIView {
             }
         }
         beginOwn(at: windowPoint, time: time)
+        return true
+    }
+
+    /// The new touch on this key continues this key's own cancelled touch. Keep the original start (and so the flick direction)
+    private func resumeOwn(_ id: ObjectIdentifier, at windowPoint: CGPoint, time: TimeInterval) -> Bool {
+        guard let motion, case .link(let distance) = KeyTouchLink.decide(moving: motion, newPoint: windowPoint, newTime: time) else {
+            return false
+        }
+        // In .continued the forwarding key's later events are ignored from now on (follower is cleared)
+        KeyTouchStats.cancelled(continued: true)
+        KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、取り消されたキー（\(kind)）の続きにした（\(Int(distance))pt）")
+        follower = nil
+        trackingID = id
+        mode = .own
+        updateMotion(windowPoint, time: time)
+        let point = convert(windowPoint, from: nil)
+        onMoved(point, isInside(point))
         return true
     }
 
@@ -521,6 +554,7 @@ final class KeyTouchView: UIView {
 
     func continuationMoved(by sender: KeyTouchView, to windowPoint: CGPoint, time: TimeInterval) {
         guard case .continued = mode, follower === sender else { return }
+        updateMotion(windowPoint, time: time)
         let point = convert(windowPoint, from: nil)
         onMoved(point, isInside(point))
     }
@@ -533,8 +567,14 @@ final class KeyTouchView: UIView {
     /// iOS cancelled the touch that was continuing this key's touch. The finger is usually still moving and is re-delivered once more
     func continuationCancelled(by sender: KeyTouchView) {
         guard case .continued = mode, follower === sender else { return }
-        reset()
-        onCancelled()
+        follower = nil
+        if let next = KeyTouchCoordinator.pendingFollower(of: self) {
+            KeyboardLog.add("⚠️ キー（\(kind)）の続きのタッチ（キー（\(sender.kind)））も iOS に取り消された → キー（\(next.kind)）の新しいタッチを続きにした")
+            link(next)
+            return
+        }
+        KeyboardLog.add("⚠️ キー（\(kind)）の続きのタッチ（キー（\(sender.kind)））も iOS に取り消された")
+        awaitContinuation()
     }
 }
 

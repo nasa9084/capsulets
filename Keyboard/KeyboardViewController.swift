@@ -3,7 +3,10 @@ import UIKit
 
 /// The keyboard extension's entry point. Hosts the SwiftUI keyboard screen
 final class KeyboardViewController: UIInputViewController {
-    private let state = KeyboardState()
+    /// Created right before the keyboard is first shown, not with the controller.
+    /// iOS creates and loads keyboard controllers it never shows, and keeps some of them alive for the life of the process
+    /// (they are never released, so nothing here can free them). Those must not each hold a KeyboardState
+    private var state: KeyboardState?
     /// The keyboard screen. It may remain on the iOS side after closing, so on termination empty its contents and release the state
     private var host: UIHostingController<AnyView>?
     /// Measure the time from loading to display
@@ -14,7 +17,9 @@ final class KeyboardViewController: UIInputViewController {
         loadedAt = Date()
         KeyboardLog.sessionStarted()
         KeyboardLog.add("読み込み（フルアクセス: \(hasFullAccess ? "オン" : "オフ")）")
-        state.controller = self
+        Self.register(self)
+        Self.lastLoadedAt = Date()
+        KeyboardLog.add("キーボード画面の生きている数: \(Self.liveControllerCount)（表示中 \(Self.visibleCount)）")
 
         // Put the contents in right before display (iOS may create and keep keyboards that are never shown, so keep that lightweight)
         let host = UIHostingController(rootView: AnyView(EmptyView()))
@@ -45,9 +50,9 @@ final class KeyboardViewController: UIInputViewController {
         let proxy = textDocumentProxy
         let contentType = proxy.textContentType.map { $0?.rawValue ?? "なし" } ?? "なし"
         KeyboardLog.add("表示の準備（入力欄の種類: \(Self.keyboardTypeName(proxy.keyboardType ?? .default))、内容: \(contentType)）")
+        let state = makeStateIfNeeded()
         if !isShowingKeyboard {
             isShowingKeyboard = true
-            Self.visibleCount += 1
             host?.rootView = AnyView(KeyboardView(state: state))
         }
         KeyboardLog.keyboardShown()
@@ -59,6 +64,17 @@ final class KeyboardViewController: UIInputViewController {
         let elapsed = Int(Date().timeIntervalSince(loadedAt) * 1000)
         KeyboardLog.add("表示（読み込みから \(elapsed)ms、高さ \(Int(view.bounds.height))pt）")
         stopDelayingTouches()
+    }
+
+    private func makeStateIfNeeded() -> KeyboardState {
+        if let state {
+            return state
+        }
+        let state = KeyboardState()
+        state.controller = self
+        state.needsGlobeKey = needsInputModeSwitchKey
+        self.state = state
+        return state
     }
 
     /// To distinguish gestures at the screen edge (such as the swipe-back), iOS withholds touches near the edge for a while.
@@ -82,12 +98,39 @@ final class KeyboardViewController: UIInputViewController {
             Self.lastMemoryWarningLog = Date()
             KeyboardLog.add("⚠️ iOS からメモリ不足の警告")
         }
-        state.releaseMemory(reason: "メモリ不足の警告", includingConverter: true)
+        state?.releaseMemory(reason: "メモリ不足の警告", includingConverter: true)
     }
 
     private static var lastMemoryWarningLog = Date.distantPast
-    /// The number of keyboards currently displayed
-    private static var visibleCount = 0
+
+    private final class WeakController {
+        weak var value: KeyboardViewController?
+        init(_ value: KeyboardViewController) { self.value = value }
+    }
+
+    /// Every loaded keyboard controller that is still alive (weak, so a released one drops out by itself)
+    private static var controllers: [WeakController] = []
+    /// When a keyboard controller was last loaded (one that is about to be shown has not appeared yet)
+    private static var lastLoadedAt = Date.distantPast
+
+    private static func register(_ controller: KeyboardViewController) {
+        controllers.removeAll { $0.value == nil || $0.value === controller }
+        controllers.append(WeakController(controller))
+    }
+
+    private static var liveControllers: [KeyboardViewController] {
+        controllers.removeAll { $0.value == nil }
+        return controllers.compactMap(\.value)
+    }
+
+    /// The number of loaded keyboard controllers still alive (shown or not)
+    static var liveControllerCount: Int { liveControllers.count }
+
+    /// The number of keyboards currently displayed. Worked out from the live controllers each time instead of a counter,
+    /// so a controller released without viewDidDisappear (or any missed callback) cannot leave it off by one
+    static var visibleCount: Int {
+        liveControllers.filter { $0.isShowingKeyboard }.count
+    }
     /// If memory exceeds this at close, terminate the keyboard so it relaunches clean next time (the limit is about 150MB)
     private static let restartThresholdMB: Double = 90
     private var isShowingKeyboard = false
@@ -95,13 +138,13 @@ final class KeyboardViewController: UIInputViewController {
     /// When the text field's contents change on the app's side (for example, the field is emptied after sending)
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
-        state.handleExternalTextChange()
+        state?.handleExternalTextChange()
     }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // On devices without a home button iOS shows the globe key below, so we do not show our own
-        if state.needsGlobeKey != needsInputModeSwitchKey {
+        if let state, state.needsGlobeKey != needsInputModeSwitchKey {
             state.needsGlobeKey = needsInputModeSwitchKey
         }
     }
@@ -110,18 +153,17 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         KeyboardLog.add("閉じる")
         // If the keyboard closes while composing, commit as hiragana
-        state.commitAsIs()
+        state?.commitAsIs()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         KeyboardLog.add("閉じた（生きている数: \(KeyboardState.liveCount)）")
         KeyTouchStats.flush()
-        state.releaseMemory(reason: "閉じた", includingConverter: false)
+        state?.releaseMemory(reason: "閉じた", includingConverter: false)
         // iOS may keep this screen after closing, so detach the SwiftUI contents
         if isShowingKeyboard {
             isShowingKeyboard = false
-            Self.visibleCount = max(0, Self.visibleCount - 1)
             clearContent()
         }
         KeyboardLog.sessionEnded(visibleCount: Self.visibleCount)
@@ -136,6 +178,11 @@ final class KeyboardViewController: UIInputViewController {
             guard let mb = KeyboardLog.memoryMB(), mb > restartThresholdMB else { return }
             guard visibleCount == 0 else {
                 KeyboardLog.add("メモリが \(Int(mb))MB だが、表示中のキーボードがある（\(visibleCount)）ので終了を見送る")
+                return
+            }
+            // A keyboard loaded just now has not called viewWillAppear yet, but is about to be shown
+            guard Date().timeIntervalSince(lastLoadedAt) > 2 else {
+                KeyboardLog.add("メモリが \(Int(mb))MB だが、読み込んだばかりのキーボードがあるので終了を見送る")
                 return
             }
             KeyboardLog.add("メモリが \(Int(mb))MB まで増えたので、キーボードを終了して起動し直す")
@@ -178,10 +225,8 @@ final class KeyboardViewController: UIInputViewController {
         // If the screen (SwiftUI) stays alive holding the state, the conversion engine stays in memory with it.
         // Empty the screen's contents and release the large things the state holds first
         MainActor.assumeIsolated {
-            // Termination can happen without going through "closed", so restore the displayed count here too
-            if isShowingKeyboard {
-                Self.visibleCount = max(0, Self.visibleCount - 1)
-            }
+            // The displayed count needs no update: this controller is already gone from the weak registry
+            isShowingKeyboard = false
             clearContent()
             // Detach the SwiftUI container itself from the screen. Even if iOS keeps this keyboard screen, do not leave the contents (the view tree holding the state)
             if let host {
@@ -190,7 +235,7 @@ final class KeyboardViewController: UIInputViewController {
                 host.removeFromParent()
             }
             host = nil
-            state.tearDown()
+            state?.tearDown()
             Self.restartIfMemoryIsHigh()
         }
         KeyboardLog.sessionEnded(visibleCount: Self.visibleCount)
