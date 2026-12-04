@@ -275,8 +275,10 @@ final class UserDictionaryUITests: AppUITestCase {
     /// 設定の画面から「単語の登録」を開く
     private func openDictionary() {
         let link = element("user-dictionary")
-        assertExists(link, "「単語の登録」が出ない")
+        // Rows below the fold are not in the accessibility tree yet, so scroll first and then wait
+        assertExists(app.buttons["定型文"], "キーボードの画面が出ない")
         scrollTo(link)
+        assertExists(link, "「単語の登録」が出ない")
         link.tap()
         assertExists(app.navigationBars["単語の登録"], "単語の登録の画面が開かない")
     }
@@ -421,8 +423,9 @@ final class UserDictionaryUITests: AppUITestCase {
 
     private func tapLearningReset() {
         let button = element("learning-reset")
-        assertExists(button, "「変換の学習を消す」が出ない")
+        assertExists(app.buttons["定型文"], "キーボードの画面が出ない")
         scrollTo(button)
+        assertExists(button, "「変換の学習を消す」が出ない")
         button.tap()
         assertExists(app.staticTexts["変換の学習を消しますか？"], "確認が出ない")
     }
@@ -436,8 +439,9 @@ final class UserDictionaryUITests: AppUITestCase {
         XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに頼んだことになっている")
         // 起動し直しても、頼んだ印は書かれていない
         relaunch("keyboard")
-        assertExists(element("learning-reset"), "画面が出ない")
+        assertExists(app.buttons["定型文"], "画面が出ない")
         scrollTo(element("learning-reset"))
+        assertExists(element("learning-reset"), "「変換の学習を消す」が出ない")
         XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに印が書かれた")
     }
 
@@ -450,8 +454,9 @@ final class UserDictionaryUITests: AppUITestCase {
         XCTAssertTrue(status.label.contains("次にキーボードを開いたときに消えます"), "案内が違う: \(status.label)")
         // 起動し直しても、頼んだ印が残っている（キーボードが次に出たときに読む）
         relaunch("keyboard")
-        assertExists(element("learning-reset"), "画面が出ない")
+        assertExists(app.buttons["定型文"], "画面が出ない")
         scrollTo(element("learning-reset"))
+        assertExists(element("learning-reset"), "「変換の学習を消す」が出ない")
         assertExists(element("learning-reset-status"), "頼んだ印が書かれていない")
         // 登録した単語は消えない
         openDictionary()
