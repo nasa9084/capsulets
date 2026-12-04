@@ -287,84 +287,9 @@ final class FlickModel: ObservableObject {
         }
     }
 
-    // MARK: - 途中で別のキーに移ったフリックの引き継ぎ（もう使っていない）
-    //
-    // SwiftUI のジェスチャーでキーを受けていたときの回避策。キーのタッチを UIKit で受けるようにしたので（KeyTouch.swift）、
-    // タッチが隣のキーに移ることはなくなり、キーからは呼ばない。ユニットテスト（FlickTests）が使っているので、
-    // テストを外してから消す
-
-    /// フリックの元になるキーの情報
-    struct Origin {
-        var start: CGPoint
-        var labels: [String]
-        var frame: CGRect
-        var action: (String) -> Void
-    }
-
-    private struct Last {
-        var owner: UUID
-        var origin: Origin
-        var location: CGPoint
-        var time: Date
-    }
-
-    /// 最後に動いたフリック（指を離すと消える）
-    private var last: Last?
-    /// フリック中のキー
-    private var active: Set<UUID> = []
-    /// 別のキーのフリックを引き継いでいるキーと、その元のキー
-    private var adopted: [UUID: Origin] = [:]
-
-    /// このタッチが、どのキーのフリックとして扱われるかを返す。
-    /// フリックの途中で iOS がタッチを隣のキーに付け替えてしまうことがある（「お」のつもりが「と」になる）。
-    /// 直前まで動いていた別のキーのフリックが終わっておらず、その指の位置から新しく始まったタッチなら、
-    /// 元のキーのフリックの続きとして扱う
-    func origin(owner: UUID, location: CGPoint, own: Origin) -> Origin {
-        var result = adopted[owner] ?? own
-        if adopted[owner] == nil, !active.contains(owner), let last, last.owner != owner {
-            let elapsed = Date().timeIntervalSince(last.time)
-            let gap = hypot(own.start.x - last.location.x, own.start.y - last.location.y)
-            let moved = hypot(last.location.x - last.origin.start.x, last.location.y - last.origin.start.y)
-            if elapsed < 0.3, Self.continues(gap: gap, moved: moved) {
-                result = last.origin
-                adopted[owner] = result
-                active.remove(last.owner)
-                adopted[last.owner] = nil
-                KeyboardLog.add("フリックの途中でタッチが別のキーに移ったので、元のキーの続きとして扱う（\(Int(gap))pt 先）")
-            } else if elapsed < 0.5, gap < 120 {
-                // 引き継がなかったが、終わっていないフリックの近くで別のキーが押された。原因を調べるために残す（文字は書かない）
-                KeyboardLog.add(
-                    "終わっていないフリックの近くで別のキーが押された（\(Int(gap))pt 先、\(Int(elapsed * 1000))ms 後、元の指は \(Int(moved))pt 動いていた）"
-                )
-            }
-        }
-        active.insert(owner)
-        last = Last(owner: owner, origin: result, location: location, time: Date())
-        return result
-    }
-
-    /// 新しく始まったタッチを、終わっていないフリックの続きとみなすか。
-    /// gap: 元の指が最後にいた位置から新しいタッチまでの距離、moved: 元の指が押した位置から動いた距離。
-    /// 速いフリックでは、最後に位置が届いてから付け替えまでの間にも指が進むので、
-    /// すでに動き出しているフリックは少し離れていても続きとみなす（別の指がここまで近くに来ることはまずない）
-    static func continues(gap: CGFloat, moved: CGFloat) -> Bool {
-        gap < 12 || (moved >= 8 && gap < 36)
-    }
-
     /// 持っているものをすべて手放す（キーボードを終了するとき）
     func reset() {
         preview = nil
-        last = nil
-        active = []
-        adopted = [:]
-    }
-
-    func finish(owner: UUID) {
-        active.remove(owner)
-        adopted[owner] = nil
-        if last?.owner == owner {
-            last = nil
-        }
     }
 }
 
