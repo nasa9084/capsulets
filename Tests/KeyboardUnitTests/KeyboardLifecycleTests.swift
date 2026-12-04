@@ -1,0 +1,76 @@
+import UIKit
+import XCTest
+@testable import KeyboardTestHost
+
+/// Creating and tearing down the keyboard view controller must not leave KeyboardState objects behind (issue #12)
+@MainActor
+final class KeyboardLifecycleTests: XCTestCase {
+    /// One keyboard that is shown and never hidden for the whole test process.
+    /// When a keyboard is hidden and the process memory is above ~90 MB, KeyboardViewController schedules exit(0)
+    /// unless another keyboard is still visible. The test host easily passes that size once the conversion engine is
+    /// loaded, so this keeps the test process alive. It is created once, before any baseline is taken
+    private static let keepAlive: KeyboardViewController = {
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        controller.viewWillAppear(false)
+        return controller
+    }()
+
+    override func setUp() async throws {
+        _ = Self.keepAlive
+    }
+
+    /// Runs the same lifecycle iOS drives: load, show, hide, release
+    private func showAndDiscardKeyboard() {
+        autoreleasepool {
+            let controller = KeyboardViewController()
+            controller.loadViewIfNeeded()
+            controller.viewWillAppear(false)
+            controller.viewDidAppear(false)
+            // The SwiftUI content is built in viewWillAppear; lay it out so the view tree really exists
+            controller.view.setNeedsLayout()
+            controller.view.layoutIfNeeded()
+            controller.viewWillDisappear(false)
+            controller.viewDidDisappear(false)
+        }
+    }
+
+    /// Lets deferred releases (SwiftUI, autorelease pools, queued main-thread blocks) run
+    private func drainMainQueue() async {
+        for _ in 0..<5 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
+    func testRepeatedShowAndDiscardDoesNotLeakKeyboardState() async {
+        let baseline = KeyboardState.liveCount
+        let cycles = 10
+        for _ in 0..<cycles {
+            showAndDiscardKeyboard()
+        }
+        await drainMainQueue()
+        let remaining = KeyboardState.liveCount - baseline
+        // Strictly 0 is expected; allow a little slack for a release that is still in flight.
+        // A real leak grows with the number of cycles (10 here).
+        XCTAssertLessThanOrEqual(remaining, 2, "KeyboardState objects left after \(cycles) cycles: \(remaining)")
+    }
+
+    func testKeyboardStateIsReleasedWhenControllerIsDiscarded() async {
+        let baseline = KeyboardState.liveCount
+        showAndDiscardKeyboard()
+        await drainMainQueue()
+        XCTAssertEqual(KeyboardState.liveCount, baseline)
+    }
+
+    func testControllerCreatedButNeverShownDoesNotLeak() async {
+        let baseline = KeyboardState.liveCount
+        for _ in 0..<10 {
+            autoreleasepool {
+                let controller = KeyboardViewController()
+                controller.loadViewIfNeeded()
+            }
+        }
+        await drainMainQueue()
+        XCTAssertLessThanOrEqual(KeyboardState.liveCount - baseline, 2)
+    }
+}
