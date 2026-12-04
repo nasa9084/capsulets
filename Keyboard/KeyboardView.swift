@@ -351,6 +351,14 @@ final class FlickModel: ObservableObject {
         gap < 12 || (moved >= 8 && gap < 36)
     }
 
+    /// 持っているものをすべて手放す（キーボードを終了するとき）
+    func reset() {
+        preview = nil
+        last = nil
+        active = []
+        adopted = [:]
+    }
+
     func finish(owner: UUID) {
         active.remove(owner)
         adopted[owner] = nil

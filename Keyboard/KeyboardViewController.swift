@@ -50,6 +50,7 @@ final class KeyboardViewController: UIInputViewController {
             Self.visibleCount += 1
             host?.rootView = AnyView(KeyboardView(state: state))
         }
+        KeyboardLog.keyboardShown()
         state.reloadSettings()
     }
 
@@ -114,16 +115,16 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        KeyboardLog.add("閉じた")
+        KeyboardLog.add("閉じた（生きている数: \(KeyboardState.liveCount)）")
         KeyTouchStats.flush()
         state.releaseMemory(reason: "閉じた", includingConverter: false)
         // 閉じたあとも iOS がこの画面を残すことがあるので、SwiftUI の中身を外しておく
         if isShowingKeyboard {
             isShowingKeyboard = false
             Self.visibleCount = max(0, Self.visibleCount - 1)
-            host?.rootView = AnyView(EmptyView())
+            clearContent()
         }
-        KeyboardLog.sessionEnded()
+        KeyboardLog.sessionEnded(visibleCount: Self.visibleCount)
         Self.restartIfMemoryIsHigh()
     }
 
@@ -138,10 +139,19 @@ final class KeyboardViewController: UIInputViewController {
                 return
             }
             KeyboardLog.add("メモリが \(Int(mb))MB まで増えたので、キーボードを終了して起動し直す")
-            KeyboardLog.sessionEnded()
+            KeyboardLog.sessionEnded(visibleCount: 0)
             KeyboardLog.flush()
             exit(0)
         }
+    }
+
+    /// SwiftUI の中身を空にして、すぐに反映させる。
+    /// rootView を変えただけでは、画面に出ていないビューには反映が遅れ、古い画面の木（state を握っている）が残ることがある
+    private func clearContent() {
+        guard let host else { return }
+        host.rootView = AnyView(EmptyView())
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
     }
 
     /// 入力欄が求めるキーボードの種類（電話番号の欄などでは iOS が標準のキーボードに切り替えることがある）
@@ -172,11 +182,17 @@ final class KeyboardViewController: UIInputViewController {
             if isShowingKeyboard {
                 Self.visibleCount = max(0, Self.visibleCount - 1)
             }
-            host?.rootView = AnyView(EmptyView())
+            clearContent()
+            // 画面から SwiftUI の入れ物ごと外す。iOS がこのキーボードの画面を残しても、中身（state を握る画面の木）は残さない
+            if let host {
+                host.willMove(toParent: nil)
+                host.view.removeFromSuperview()
+                host.removeFromParent()
+            }
             host = nil
             state.tearDown()
             Self.restartIfMemoryIsHigh()
         }
-        KeyboardLog.sessionEnded()
+        KeyboardLog.sessionEnded(visibleCount: Self.visibleCount)
     }
 }

@@ -46,17 +46,42 @@ enum KeyboardLog {
         queue.sync {}
     }
 
-    /// キーボードを読み込んだときに呼ぶ。前回の終了の記録がなければ、強制終了された可能性を書き残す
+    // MARK: - プロセスが表示中に止められたかの記録
+    //
+    // iOS は、キーボードを表示している間に古い画面（コントローラー）を残したまま新しい画面を作るので、
+    // 「前の画面が終わったか」では、同じプロセスの中でも止められたように見えてしまう（以前の版の誤報）。
+    // そこで、キーボードを表示している間だけ「このプロセスが表示中」という印を書き、すべて閉じたら消す。
+    // 新しいプロセスが起動したときに、ほかのプロセスの印が残っていたら、そのプロセスは表示中に終わった（止められた）。
+    // 閉じたあとに iOS がプロセスを終わらせるのはふつうのことなので、それは知らせない
+
+    /// このプロセスの印（プロセスごとに変わる）
+    private static let processToken = "\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString.prefix(8))"
+    private static let visibleKey = "keyboard.log.visibleProcess"
+    private static var processChecked = false
+
+    /// キーボードを読み込んだときに呼ぶ。このプロセスで初めてなら、前のプロセスが表示中に終わっていないかを見る
     static func sessionStarted() {
+        guard !processChecked else { return }
+        processChecked = true
         let defaults = AppGroup.defaults
-        if defaults.bool(forKey: sessionKey) {
-            add("⚠️ 前回のキーボードは終了の記録がない（メモリ不足などで iOS に強制終了された可能性）")
+        // 以前の版の印は使わない
+        defaults.removeObject(forKey: sessionKey)
+        add("新しいプロセスで起動")
+        if let previous = defaults.string(forKey: visibleKey), previous != processToken {
+            add("⚠️ 前のキーボードのプロセスは、表示している間に終わっていた（メモリ不足などで iOS に止められた可能性）")
         }
-        defaults.set(true, forKey: sessionKey)
+        defaults.removeObject(forKey: visibleKey)
     }
 
-    static func sessionEnded() {
-        AppGroup.defaults.set(false, forKey: sessionKey)
+    /// キーボードを表示したときに呼ぶ
+    static func keyboardShown() {
+        AppGroup.defaults.set(processToken, forKey: visibleKey)
+    }
+
+    /// キーボードを閉じたとき・終了するときに呼ぶ。表示中のキーボードがなくなったら、印を消す
+    static func sessionEnded(visibleCount: Int = 0) {
+        guard visibleCount == 0 else { return }
+        AppGroup.defaults.removeObject(forKey: visibleKey)
     }
 
     /// 新しい順
