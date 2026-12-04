@@ -1,0 +1,3 @@
+/* 設定アプリの「キーボード」の一覧に出る名前（日本語）。基本の名前は project.yml で英数字にしてある */
+"CFBundleDisplayName" = "カナリア";
+"CFBundleName" = "カナリア";
