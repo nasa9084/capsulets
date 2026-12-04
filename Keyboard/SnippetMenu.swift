@@ -131,49 +131,77 @@ struct GlobeKey: View {
     let onSelect: (Snippet) -> Void
 
     @State private var isPressed = false
-    @State private var timer: Timer?
+
+    /// 長押しの待ち時間。描き直しを起こさないよう、参照で持つ
+    private final class Touch {
+        var timer: Timer?
+
+        func stop() {
+            timer?.invalidate()
+            timer = nil
+        }
+    }
+
+    @State private var touch = Touch()
 
     var body: some View {
-        KeyFace(color: isPressed ? KeyColor.functionPressed : KeyColor.function) {
-            Image(systemName: "globe").font(.system(size: 18))
-        }
-        .foregroundStyle(Color.primary)
-        // テストから、キー 1 つとして見えるようにする
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("globe")
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named(KeyboardView.coordinateSpace))
-                .onChanged { value in
-                    if !isPressed {
+        GeometryReader { geometry in
+            KeyFace(color: isPressed ? KeyColor.functionPressed : KeyColor.function) {
+                Image(systemName: "globe").font(.system(size: 18))
+            }
+            .foregroundStyle(Color.primary)
+            .accessibilityHidden(true)
+            // タッチは UIKit で受ける（KeyTouch.swift）。リストの上で指をすべらせても、このキーがタッチを持ち続ける
+            .overlay {
+                KeyTouchSurface(
+                    identifier: "globe",
+                    label: "次のキーボード",
+                    traits: .button,
+                    kind: "地球儀キー",
+                    began: { _ in
                         isPressed = true
-                        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
+                        touch.stop()
+                        touch.timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
                             menu.show(keyboardWidth: keyboardWidth, minX: menuMinX)
                             onMenuOpen()
                         }
-                    }
-                    if menu.isVisible {
-                        menu.hover(at: value.location)
-                    }
-                }
-                .onEnded { _ in
-                    timer?.invalidate()
-                    timer = nil
-                    isPressed = false
-                    if menu.isVisible {
-                        let selected = menu.hovered.flatMap { menu.snippets.indices.contains($0) ? menu.snippets[$0] : nil }
-                        menu.hide()
-                        if let selected {
-                            onSelect(selected)
+                    },
+                    moved: { point, _ in
+                        if menu.isVisible {
+                            menu.hover(at: keyboardPoint(point, geometry))
                         }
-                    } else {
-                        onTap()
-                    }
-                }
-        )
+                    },
+                    ended: { _, _ in
+                        touch.stop()
+                        isPressed = false
+                        if menu.isVisible {
+                            let selected = menu.hovered.flatMap { menu.snippets.indices.contains($0) ? menu.snippets[$0] : nil }
+                            menu.hide()
+                            if let selected {
+                                onSelect(selected)
+                            }
+                        } else {
+                            onTap()
+                        }
+                    },
+                    cancelled: {
+                        touch.stop()
+                        isPressed = false
+                        menu.hide()
+                    },
+                    activate: onTap
+                )
+            }
+        }
         .onDisappear {
-            timer?.invalidate()
-            timer = nil
+            touch.stop()
             menu.hide()
         }
+    }
+
+    /// キーの中の位置を、キーボード全体の位置にする（定型文リストはキーボード全体の座標で並べている）
+    private func keyboardPoint(_ point: CGPoint, _ geometry: GeometryProxy) -> CGPoint {
+        let frame = geometry.frame(in: .named(KeyboardView.coordinateSpace))
+        return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
     }
 }
