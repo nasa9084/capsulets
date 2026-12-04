@@ -266,7 +266,8 @@ final class KeyTouchAdoptionTests: KeyboardStateTestCase {
         XCTAssertEqual(KeyTouchStats.linked, 0)
     }
 
-    /// A flick that is cancelled with no continuation enters nothing, and leaves nothing counted as active
+    /// A short flick (under KeyTouchView.cancelledFlickDistance) that is cancelled with no continuation enters nothing,
+    /// and leaves nothing counted as active
     func testCancelWithoutContinuationEntersNothing() async throws {
         let ya = try key("flick-や")
         let origin = center(ya)
@@ -282,4 +283,44 @@ final class KeyTouchAdoptionTests: KeyboardStateTestCase {
         XCTAssertEqual(KeyTouchStats.cancelled, 1)
         XCTAssertEqual(KeyTouchStats.linked, 0)
     }
+
+    /// す (up on さ): an up-flick from the top row is cancelled as it leaves the keys, and no new touch reaches any key.
+    /// After the adoption window it is entered in its last direction
+    func testTopRowUpFlickCancelledWithNoContinuationEntersItsLastDirection() async throws {
+        let sa = try key("flick-さ")
+        let origin = center(sa)
+        func at(_ dy: CGFloat) -> CGPoint { CGPoint(x: origin.x, y: origin.y + dy) }
+
+        let first = newTouch()
+        sa.touchBegan(first, at: at(0), time: 0)
+        sa.touchMoved(first, to: at(-12), time: 0.016)
+        sa.touchMoved(first, to: at(-30), time: 0.032)
+        XCTAssertEqual(state.flick.preview?.text, "す")
+        sa.touchCancelled(first)
+        XCTAssertEqual(proxy.marked, "", "nothing is entered while a continuation may still come")
+
+        await settle()
+        XCTAssertEqual(proxy.marked, "す")
+        XCTAssertNil(state.flick.preview)
+        assertOneFingerTally()
+        XCTAssertEqual(KeyTouchStats.cancelled, 1)
+        XCTAssertEqual(KeyTouchStats.linked, 0)
+    }
+
+    /// A function key never fires from a cancelled touch, however far it moved
+    func testCancelledFunctionKeyWithNoContinuationDoesNotFire() async throws {
+        proxy.reset(before: "ab", after: "cd")
+        let right = try key("cursor-right")
+        let origin = center(right)
+        let first = newTouch()
+        right.touchBegan(first, at: origin, time: 0)
+        right.touchMoved(first, to: CGPoint(x: origin.x, y: origin.y - 30), time: 0.016)
+        right.touchCancelled(first)
+
+        await settle()
+        XCTAssertEqual(proxy.before, "ab")
+        XCTAssertEqual(proxy.after, "cd")
+        assertOneFingerTally()
+    }
 }
+

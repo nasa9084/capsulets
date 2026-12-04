@@ -22,6 +22,8 @@ struct KeyTouchSurface: UIViewRepresentable {
     /// The position where the finger lifted, and whether it is inside the key (slightly outside still counts as inside)
     let ended: (CGPoint, Bool) -> Void
     var cancelled: () -> Void = {}
+    /// Enter a clearly moved flick that iOS cancelled and that no new touch continued (see KeyTouchView.commitsCancelledFlick)
+    var commitsCancelledFlick = false
     /// On a double-tap with accessibility (VoiceOver)
     let activate: () -> Void
 
@@ -39,6 +41,7 @@ struct KeyTouchSurface: UIViewRepresentable {
         view.onEnded = ended
         view.onCancelled = cancelled
         view.onActivate = activate
+        view.commitsCancelledFlick = commitsCancelledFlick
     }
 }
 
@@ -203,6 +206,11 @@ final class KeyTouchView: UIView {
 
     /// Slack on the outside for treating a lift as "inside the key"
     static let slop: CGFloat = 24
+    /// How far a cancelled flick must have moved to be entered when no continuation comes (well past FlickKey.threshold, 16pt)
+    static let cancelledFlickDistance: CGFloat = 24
+    /// Whether a cancelled touch that clearly moved is entered in its last direction when no continuation comes (flick keys only;
+    /// a function key must not fire from a cancelled touch)
+    var commitsCancelledFlick = false
 
     /// The UIKit touch this key follows (kept to notice a touch whose end never arrived)
     private var tracking: UITouch?
@@ -498,9 +506,23 @@ final class KeyTouchView: UIView {
         let generation = waitGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap + KeyTouchLink.maxPrediction) { [weak self] in
             guard let self, self.waitGeneration == generation, case .awaitingContinuation = self.mode else { return }
-            KeyTouchStats.cancelled(continued: false)
-            self.reset()
-            self.onCancelled()
+            self.finishWithoutContinuation()
+        }
+    }
+
+    /// No continuation came. A flick that had clearly moved is entered in its last direction
+    /// (an up-flick from the top row ends above the keys, where a re-delivered touch reaches no key and nothing adopts it).
+    /// A short or ambiguous cancelled touch enters nothing
+    private func finishWithoutContinuation() {
+        let last = motion.map { convert($0.point, from: nil) }
+        let startPoint = start
+        KeyTouchStats.cancelled(continued: false)
+        reset()
+        if commitsCancelledFlick, let last, hypot(last.x - startPoint.x, last.y - startPoint.y) >= Self.cancelledFlickDistance {
+            KeyboardLog.add("キー（\(kind)）: 取り消しのあと続きが来なかったので、最後に動いた方向で入力した（\(Int(hypot(last.x - startPoint.x, last.y - startPoint.y)))pt）")
+            onEnded(last, isInside(last))
+        } else {
+            onCancelled()
         }
     }
 
