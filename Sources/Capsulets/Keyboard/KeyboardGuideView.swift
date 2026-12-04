@@ -12,6 +12,9 @@ struct KeyboardGuideView: View {
     @State private var isImporting = false
     @State private var pendingImport: KeyboardBackup?
     @State private var backupMessage: String?
+    // 変換の学習を消す
+    @State private var isConfirmingLearningReset = false
+    @State private var learningResetStatus = LearningReset.status(requested: LearningReset.requestedAt, done: LearningReset.doneAt)
 
     var body: some View {
         NavigationStack {
@@ -77,6 +80,36 @@ struct KeyboardGuideView: View {
                     KeyboardSettings.deleteFlickDistance = distance
                 }
                 Section {
+                    NavigationLink("単語の登録") {
+                        UserDictionaryListView()
+                    }
+                    .accessibilityIdentifier("user-dictionary")
+                    Button("変換の学習を消す", role: .destructive) {
+                        isConfirmingLearningReset = true
+                    }
+                    .accessibilityIdentifier("learning-reset")
+                    if let text = learningResetText {
+                        Text(text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("learning-reset-status")
+                    }
+                } header: {
+                    Text("変換")
+                } footer: {
+                    Text("単語の登録: よみを打つと、登録した単語が変換の候補に出ます。変換の学習: キーボードは、どの候補を選んだかを覚えて、よく選ぶ候補を先に出します。消すと、最初の並びに戻ります。")
+                }
+                .confirmationDialog("変換の学習を消しますか？", isPresented: $isConfirmingLearningReset, titleVisibility: .visible) {
+                    Button("学習を消す", role: .destructive) {
+                        LearningReset.request()
+                        reloadLearningResetStatus()
+                    }
+                    .accessibilityIdentifier("learning-reset-confirm")
+                    Button("キャンセル", role: .cancel) {}
+                } message: {
+                    Text("どの候補を選んだかの記録を消します。登録した単語、定型文、キーボードの設定は消えません。元に戻せません。消えるのは、次にキーボードを開いたときです。")
+                }
+                Section {
                     Button("データを書き出す", action: exportData)
                     Button("データを読み込む") { isImporting = true }
                     if let backupMessage {
@@ -87,10 +120,11 @@ struct KeyboardGuideView: View {
                 } header: {
                     Text("データの引き継ぎ")
                 } footer: {
-                    Text("定型文とキーボードの設定を 1 つのファイルにして、「ファイル」で選んだ場所に保存します。読み込むと、まだない定型文が足され、設定はファイルのものに変わります。よく使う変換の学習は入りません。")
+                    Text("定型文・登録した単語・キーボードの設定を 1 つのファイルにして、「ファイル」で選んだ場所に保存します。読み込むと、まだない定型文と単語が足され、設定はファイルのものに変わります。変換の学習は入りません。")
                 }
             }
             .navigationTitle("キーボード")
+            .onAppear(perform: reloadLearningResetStatus)
             .fileExporter(
                 isPresented: $isExporting,
                 document: backupDocument,
@@ -120,7 +154,7 @@ struct KeyboardGuideView: View {
                 Button("読み込む") { applyImport(backup) }
                 Button("キャンセル", role: .cancel) {}
             } message: { backup in
-                Text("まだない定型文 \(backup.newSnippetCount(existing: SnippetStore.load()))件を足し、キーボードの設定をファイルのものに変えます。")
+                Text("まだない定型文 \(backup.newSnippetCount(existing: SnippetStore.load()))件と単語 \(backup.newWordCount(existing: UserDictionaryStore.load()))件を足し、キーボードの設定をファイルのものに変えます。")
             }
         }
     }
@@ -134,14 +168,31 @@ struct KeyboardGuideView: View {
         }
     }
 
+    /// 学習を消すよう頼んだあとの状態。消したかどうかは、キーボードにフルアクセスがあるときだけ分かる
+    private var learningResetText: String? {
+        switch learningResetStatus {
+        case .none:
+            return nil
+        case .pending:
+            return "次にキーボードを開いたときに消えます。（フルアクセスがオフのときは、消えたかどうかをここには出せません）"
+        case .done(let date):
+            return "消しました（\(date.formatted(date: .numeric, time: .shortened)) に頼んだ分）。"
+        }
+    }
+
+    private func reloadLearningResetStatus() {
+        learningResetStatus = LearningReset.status(requested: LearningReset.requestedAt, done: LearningReset.doneAt)
+    }
+
     private func applyImport(_ backup: KeyboardBackup) {
         let added = backup.newSnippetCount(existing: SnippetStore.load())
+        let addedWords = backup.newWordCount(existing: UserDictionaryStore.load())
         backup.apply()
         // 画面の選択も、保存し直した設定に合わせる（onChange で同じ値をもう一度保存するだけ）
         accentColor = KeyboardSettings.accentColor
         wideAlignment = KeyboardSettings.wideAlignment
         deleteFlickDistance = KeyboardSettings.deleteFlickDistance
-        backupMessage = "読み込みました（定型文 \(added)件を追加）。"
+        backupMessage = "読み込みました（定型文 \(added)件、単語 \(addedWords)件を追加）。"
     }
 }
 

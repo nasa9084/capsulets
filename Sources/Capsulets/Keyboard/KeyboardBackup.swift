@@ -2,6 +2,8 @@ import Foundation
 
 /// キーボードの定型文と設定を 1 つの JSON ファイルにする（別のアプリへ引き継ぐときに使う）。
 ///
+/// 版 2 から、ユーザー辞書（登録した単語）も入れる。版 1 のファイル（単語なし）も読み込める。
+///
 /// 入れないもの:
 /// - 変換の学習（よく選ぶ変換）。キーボード拡張機能だけが読める場所にあり、アプリからは読めない。
 ///   中身は打った言葉の記録なので、ファイルにして外に出すことはしない
@@ -19,8 +21,16 @@ struct KeyboardBackup: Codable, Equatable {
     var exportedAt: Double
     var snippets: [String]
     var settings: Settings
+    /// 登録した単語（版 1 のファイルにはない）
+    var userDictionary: [Word]? = nil
 
-    static let currentVersion = 1
+    /// ファイルに入れる単語の形（ID は入れない。読み込むときに付け直す）
+    struct Word: Codable, Equatable {
+        var word: String
+        var reading: String
+    }
+
+    static let currentVersion = 2
     /// 読み込むファイルの大きさの上限
     static let maxFileSize = 5 * 1024 * 1024
     static let maxSnippets = 1000
@@ -36,7 +46,8 @@ struct KeyboardBackup: Codable, Equatable {
                 accentColor: KeyboardSettings.accentColor,
                 wideAlignment: KeyboardSettings.wideAlignment.rawValue,
                 deleteFlickDistance: KeyboardSettings.deleteFlickDistance
-            )
+            ),
+            userDictionary: UserDictionaryStore.load().map { Word(word: $0.word, reading: $0.reading) }
         )
     }
 
@@ -55,6 +66,12 @@ struct KeyboardBackup: Codable, Equatable {
         guard backup.snippets.count <= maxSnippets,
               backup.snippets.allSatisfy({ $0.count <= maxSnippetLength })
         else { throw notBackup }
+        // 単語は、多すぎるファイルは断る。決まりに合わない単語と重複は読み込まない
+        if let words = backup.userDictionary {
+            guard words.count <= UserDictionary.maxEntries else { throw notBackup }
+            backup.userDictionary = UserDictionary.sanitized(words.map { UserDictionaryEntry(word: $0.word, reading: $0.reading) })
+                .map { Word(word: $0.word, reading: $0.reading) }
+        }
         backup.version = currentVersion
         backup.snippets = backup.snippets.filter { !$0.isEmpty }
         if let color = backup.settings.accentColor,
@@ -86,9 +103,21 @@ struct KeyboardBackup: Codable, Equatable {
         return result
     }
 
-    /// 定型文を足し、設定を置き換える
+    private var dictionaryEntries: [UserDictionaryEntry] {
+        (userDictionary ?? []).map { UserDictionaryEntry(word: $0.word, reading: $0.reading) }
+    }
+
+    /// まだない単語（表記とよみが同じものはあるとみなす）の数。上限を超える分は数えない
+    func newWordCount(existing: [UserDictionaryEntry]) -> Int {
+        UserDictionary.merged(dictionaryEntries, into: existing).added
+    }
+
+    /// 定型文と単語を足し、設定を置き換える（今の定型文・単語は消さない）
     func apply() {
         SnippetStore.save(mergedSnippets(into: SnippetStore.load()))
+        if userDictionary != nil {
+            UserDictionaryStore.save(UserDictionary.merged(dictionaryEntries, into: UserDictionaryStore.load()).entries)
+        }
         if let color = settings.accentColor {
             KeyboardSettings.accentColor = color
         }

@@ -538,3 +538,127 @@ final class KeyboardExtensionFlickE2ETests: KeyboardExtensionE2ETestCase {
         printProbes("削除キーのフリック")
     }
 }
+
+/// ユーザー辞書のテスト（スイート extension-e2e-dictionary）。
+/// アプリの「単語の登録」で単語を登録し（シミュレータで使えるキーボードは Capsulets のものだけなので、
+/// 入力欄にもこのキーボードで打つ）、試し打ちの欄で読みを打つと、登録した単語が候補に出るかを確かめる
+final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCase {
+    /// このクラスだけを動かしたときも、拡張機能の初回の起動をここで済ませる
+    func test0WarmUpKeyboard() {
+        XCTAssertTrue(openOurKeyboard(), "Capsulets のキーボードが出ない")
+        flick("あ")
+        XCTAssertTrue(waitForText("value == %@", "あ", timeout: 30), "最初の 1 文字が入らない（欄: \(text)）")
+        clear()
+    }
+
+    /// 出るまで画面を上にスクロールする
+    private func scrollTo(_ target: XCUIElement) {
+        for _ in 0..<8 where !(target.exists && target.isHittable) {
+            app.swipeUp()
+        }
+    }
+
+    /// 欄に打った読みを、確定キーでそのまま入れる（変換はしない）
+    private func commitTyped() {
+        let enter = app.buttons["確定"]
+        if enter.waitForExistence(timeout: 10) {
+            enter.tap()
+        }
+    }
+
+    /// 「あ」のキーを方向に動かして、同じ文字を 3 回打つ
+    private func typeThree(dx: CGFloat, dy: CGFloat) {
+        for _ in 0..<3 {
+            flick("あ", dx: dx, dy: dy)
+        }
+    }
+
+    func testRegisteredWordAppearsAsCandidate() {
+        // 単語「えええ」、よみ「ううう」（ふつうの変換では出ない組み合わせ）
+        let word = "えええ"
+        let reading = "ううう"
+
+        // 1. 「キーボード」タブの「単語の登録」で単語を足す
+        let tab = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ AND elementType != %d", "キーボード", XCUIElement.ElementType.navigationBar.rawValue))
+            .firstMatch
+        guard tab.waitForExistence(timeout: 30) else { return XCTFail("「キーボード」タブが出ない") }
+        tab.tap()
+        let link = element("user-dictionary")
+        // Rows below the fold are not in the accessibility tree yet, so scroll before waiting for the link
+        _ = textView.waitForExistence(timeout: 15)
+        scrollTo(link)
+        guard link.waitForExistence(timeout: 15) else {
+            attachScreen("dictionary-link-missing")
+            return XCTFail("「単語の登録」が出ない")
+        }
+        link.tap()
+        guard app.navigationBars["単語の登録"].waitForExistence(timeout: 15) else { return XCTFail("単語の登録の画面が開かない") }
+        element("user-dictionary-add").tap()
+        let wordField = app.textFields["user-dictionary-word"]
+        guard wordField.waitForExistence(timeout: 15) else { return XCTFail("単語の入力欄が出ない") }
+        wordField.tap()
+        guard element("flick-あ").waitForExistence(timeout: 60) else {
+            logKeyboardElements("単語の入力欄")
+            attachScreen("dictionary-editor-no-keyboard")
+            return XCTFail("単語の入力欄にキーボードが出ない")
+        }
+
+        // 単語を打つ（右フリックで「え」）
+        typeThree(dx: 40, dy: 0)
+        commitTyped()
+        let wordTyped = XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", word), object: wordField)], timeout: 20
+        ) == .completed
+        attachScreen("dictionary-editor-word")
+        XCTAssertTrue(wordTyped, "単語の欄に「\(word)」が入らない（欄: \(String(describing: wordField.value))）")
+
+        // よみを打つ（上フリックで「う」）
+        let readingField = app.textFields["user-dictionary-reading"]
+        readingField.tap()
+        guard element("flick-あ").waitForExistence(timeout: 30) else { return XCTFail("よみの入力欄にキーボードが出ない") }
+        typeThree(dx: 0, dy: -40)
+        commitTyped()
+        let readingTyped = XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", reading), object: readingField)], timeout: 20
+        ) == .completed
+        attachScreen("dictionary-editor-reading")
+        XCTAssertTrue(readingTyped, "よみの欄に「\(reading)」が入らない（欄: \(String(describing: readingField.value))）")
+
+        let save = element("user-dictionary-save")
+        XCTAssertTrue(save.isEnabled, "保存ボタンが押せない")
+        save.tap()
+        let row = element("user-dictionary-row-0")
+        guard row.waitForExistence(timeout: 15) else { return XCTFail("登録した単語が一覧に出ない") }
+        XCTAssertTrue(row.label.contains(word) && row.label.contains(reading), "一覧の単語が違う: \(row.label)")
+
+        // 2. 試し打ちの欄に戻って、よみを打つ。登録した単語が候補に出る
+        // Go back to the screen with the typing area. The sheet may still be closing, so wait for the back button;
+        // if it is not found, swipe from the left edge instead
+        let back = app.navigationBars["単語の登録"].buttons.firstMatch
+        if back.waitForExistence(timeout: 10) {
+            back.tap()
+        } else {
+            attachScreen("dictionary-back-missing")
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+            edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        }
+        for _ in 0..<8 where !textView.isHittable {
+            app.swipeDown()
+        }
+        guard openOurKeyboard() else { return }
+        clear()
+        guard type([("あ", 0, -40), ("あ", 0, -40), ("あ", 0, -40)], expect: reading) else {
+            return XCTFail("読み「\(reading)」が打てない（欄: \(text)）")
+        }
+        guard let cell = candidate(where: { $0 == word }) else {
+            logKeyboardElements("登録した単語の候補なし")
+            attachScreen("dictionary-no-candidate")
+            return XCTFail("読み「\(reading)」の候補に、登録した単語「\(word)」が出ない")
+        }
+        // 候補を押すと、登録した単語が入る
+        let frame = cell.frame
+        tap(at: CGPoint(x: frame.midX, y: frame.midY))
+        XCTAssertTrue(waitForText("value == %@", word, timeout: 15), "候補をタップしても「\(word)」が入らない（欄: \(text)）")
+    }
+}

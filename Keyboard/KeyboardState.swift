@@ -128,6 +128,9 @@ final class KeyboardState: ObservableObject {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         KeyboardLog.add("変換エンジンの準備完了（\(Int(Date().timeIntervalSince(start) * 1000))ms）")
         converterStorage = converter
+        // 新しく作った変換エンジンには、まだユーザー辞書が入っていない
+        Self.importedUserDictionary = nil
+        syncUserDictionary()
         return converter
     }
 
@@ -163,15 +166,18 @@ final class KeyboardState: ObservableObject {
         }
         converterStorage?.commitUpdateLearningData()
         converterStorage = nil
+        Self.importedUserDictionary = nil
         KeyboardLog.add("変換エンジンを解放（\(reason)）")
     }
     private var composing = ComposingText()
 
+    /// 学習データの保存先（キーボード拡張機能自身の領域。フルアクセスなしで書ける）
+    static let learningDirectory = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("KanaKanji", isDirectory: true)
+
     private lazy var options: ConvertRequestOptions = {
-        // 学習データの保存先（キーボード拡張機能自身の領域。フルアクセスなしで書ける）
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KanaKanji", isDirectory: true)
+        let directory = Self.learningDirectory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return ConvertRequestOptions(
             N_best: 10,
@@ -199,6 +205,64 @@ final class KeyboardState: ObservableObject {
         if alignment != wideAlignment {
             wideAlignment = alignment
         }
+        Self.userDictionary = UserDictionaryStore.load()
+        syncUserDictionary()
+        resetLearningIfRequested()
+    }
+
+    // MARK: - ユーザー辞書
+
+    /// アプリで登録した単語（キーボードが出るたびに読み直す）
+    private static var userDictionary: [UserDictionaryEntry] = []
+    /// いまの変換エンジンに入れてある単語（変わっていなければ入れ直さない）
+    private static var importedUserDictionary: [UserDictionaryEntry]?
+
+    /// 登録した単語を変換エンジンに入れる。変換エンジンをまだ作っていなければ、作ったときに入れる
+    /// （ユーザー辞書のために辞書を読み込むことはしない）
+    private func syncUserDictionary() {
+        guard let converter = converterStorage, Self.importedUserDictionary != Self.userDictionary else { return }
+        converter.importDynamicUserDictionary(Self.dicdata(for: Self.userDictionary))
+        Self.importedUserDictionary = Self.userDictionary
+        KeyboardLog.add("ユーザー辞書を読み込んだ（\(Self.userDictionary.count)語）")
+    }
+
+    /// 変換エンジンに渡す形。品詞は固有名詞、重みは azooKey 本体のユーザー辞書と同じ（-5）にする。
+    /// よみと完全に同じ読みを打ったときの変換候補と、よみの途中まで打ったときの予測の候補に出る
+    static func dicdata(for entries: [UserDictionaryEntry]) -> [DicdataElement] {
+        UserDictionary.converterEntries(entries).map {
+            DicdataElement(word: $0.word, ruby: $0.katakanaReading, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -5)
+        }
+    }
+
+    // MARK: - 学習を消す
+
+    /// アプリで「学習を消す」が押されていたら、学習を消す（キーボードが出るたび、入力中でないときに見る）
+    private func resetLearningIfRequested() {
+        let defaults = UserDefaults.standard
+        let handled = defaults.double(forKey: LearningReset.handledKey)
+        let requested = LearningReset.requestedAt
+        guard LearningReset.shouldReset(requested: requested, handled: handled > 0 ? handled : nil, isComposing: isComposing),
+              let requested
+        else { return }
+        // 変換エンジンが学習を覚えたままだと、あとでファイルに書き戻すので、エンジンの中も消す
+        converterStorage?.resetMemory()
+        do {
+            let removed = try LearningReset.removeLearningFiles(in: Self.learningDirectory)
+            KeyboardLog.add("変換の学習を消した（ファイル \(removed)個）")
+        } catch {
+            // 消せなかったら、次にキーボードが出たときにもう一度試す。ずっと失敗するときは、決まった回数であきらめる
+            let attempts = defaults.integer(forKey: LearningReset.attemptsKey) + 1
+            defaults.set(attempts, forKey: LearningReset.attemptsKey)
+            let code = (error as NSError).code
+            guard attempts >= LearningReset.maxAttempts else {
+                KeyboardLog.add("変換の学習を消せなかった（\(code)）。次にキーボードが出たときにもう一度試す")
+                return
+            }
+            KeyboardLog.add("変換の学習を消せなかった（\(code)）。\(attempts)回試したのであきらめる")
+        }
+        defaults.set(requested, forKey: LearningReset.handledKey)
+        defaults.set(0, forKey: LearningReset.attemptsKey)
+        LearningReset.markDone(requested)
     }
 
     // MARK: - タイプ音

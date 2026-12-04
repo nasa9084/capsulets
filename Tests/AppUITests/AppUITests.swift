@@ -263,6 +263,219 @@ final class KeyboardSettingsUITests: AppUITestCase {
     }
 }
 
+/// ユーザー辞書（単語の登録）と、変換の学習を消す操作
+final class UserDictionaryUITests: AppUITestCase {
+    /// 出るまで画面を上にスクロールする（設定の画面は縦に長い）
+    private func scrollTo(_ target: XCUIElement) {
+        for _ in 0..<8 where !(target.exists && target.isHittable) {
+            app.swipeUp()
+        }
+    }
+
+    /// 設定の画面から「単語の登録」を開く
+    private func openDictionary() {
+        let link = element("user-dictionary")
+        // Rows below the fold are not in the accessibility tree yet, so scroll first and then wait
+        assertExists(app.navigationBars.firstMatch, "キーボードの画面が出ない")
+        scrollTo(link)
+        assertExists(link, "「単語の登録」が出ない")
+        link.tap()
+        assertExists(app.navigationBars["単語の登録"], "単語の登録の画面が開かない")
+    }
+
+    private func launchDictionary(words: String? = nil) {
+        launch("keyboard", environment: words.map { ["USER_DICTIONARY": $0] } ?? [:])
+        openDictionary()
+    }
+
+    private func row(_ index: Int) -> XCUIElement {
+        element("user-dictionary-row-\(index)")
+    }
+
+    private func emptyMessage() -> XCUIElement {
+        text(containing: "登録した単語はありません")
+    }
+
+    /// 入力欄の中身をすべて消して、新しく入れる
+    private func replaceText(_ field: XCUIElement, with newText: String) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let current = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + newText)
+    }
+
+    private func fill(word: String, reading: String) {
+        let wordField = app.textFields["user-dictionary-word"]
+        assertExists(wordField, "単語の入力欄が出ない")
+        wordField.tap()
+        wordField.typeText(word)
+        let readingField = app.textFields["user-dictionary-reading"]
+        readingField.tap()
+        readingField.typeText(reading)
+    }
+
+    func testAddWordIsSavedAndShown() {
+        launchDictionary()
+        assertExists(emptyMessage(), "空のときの案内が出ない")
+        element("user-dictionary-add").tap()
+        assertExists(app.navigationBars["単語を追加"], "追加の画面が出ない")
+        // 何も入れていないときは保存できない
+        XCTAssertFalse(element("user-dictionary-save").isEnabled)
+        fill(word: "Sapporo", reading: "さっぽろ")
+        XCTAssertTrue(element("user-dictionary-save").isEnabled)
+        element("user-dictionary-save").tap()
+        assertExists(row(0), "追加した単語が出ない")
+        XCTAssertTrue(row(0).label.contains("Sapporo"), "単語が違う: \(row(0).label)")
+        XCTAssertTrue(row(0).label.contains("さっぽろ"), "よみが違う: \(row(0).label)")
+        assertGone(emptyMessage(), "空の案内が消えない")
+        // 起動し直しても残っている（キーボードはここで保存したものを読む）
+        relaunch("keyboard")
+        openDictionary()
+        assertExists(row(0), "単語が保存されていない")
+        XCTAssertTrue(row(0).label.contains("Sapporo"))
+    }
+
+    func testKatakanaReadingIsShownAsHiragana() {
+        launchDictionary()
+        element("user-dictionary-add").tap()
+        fill(word: "Sapporo", reading: "サッポロ")
+        element("user-dictionary-save").tap()
+        assertExists(row(0), "追加した単語が出ない")
+        XCTAssertTrue(row(0).label.contains("さっぽろ"), "ひらがなに直っていない: \(row(0).label)")
+    }
+
+    func testReadingWithLettersIsRejected() {
+        launchDictionary()
+        element("user-dictionary-add").tap()
+        fill(word: "Sapporo", reading: "sapporo")
+        element("user-dictionary-save").tap()
+        let error = element("user-dictionary-error")
+        assertExists(error, "読みの間違いが知らされない")
+        XCTAssertTrue(error.label.contains("ひらがな"), "文言が違う: \(error.label)")
+        // 画面は開いたまま。入れ直すと、案内は消える
+        XCTAssertTrue(app.navigationBars["単語を追加"].exists)
+        app.buttons["キャンセル"].tap()
+        assertExists(emptyMessage(), "キャンセルしても登録されてしまった")
+    }
+
+    func testDuplicateIsRejected() {
+        launchDictionary(words: "Sapporo=さっぽろ")
+        assertExists(row(0), "最初の単語が出ない")
+        element("user-dictionary-add").tap()
+        fill(word: "Sapporo", reading: "さっぽろ")
+        element("user-dictionary-save").tap()
+        assertExists(text(containing: "もう登録されています"), "重複が知らされない")
+        app.buttons["キャンセル"].tap()
+        assertExists(row(0), "一覧に戻らない")
+        XCTAssertFalse(row(1).exists, "重複した単語が足されている")
+    }
+
+    func testEditWord() {
+        launchDictionary(words: "Sapporo=さっぽろ|Hakodate=はこだて")
+        assertExists(row(1), "単語が出ない")
+        row(0).tap()
+        assertExists(app.navigationBars["単語を編集"], "編集の画面が出ない")
+        let wordField = app.textFields["user-dictionary-word"]
+        assertExists(wordField, "単語の入力欄が出ない")
+        XCTAssertEqual(wordField.value as? String, "Sapporo", "今の単語が入っていない")
+        XCTAssertEqual(app.textFields["user-dictionary-reading"].value as? String, "さっぽろ", "今のよみが入っていない")
+        replaceText(wordField, with: "Sapporo2")
+        element("user-dictionary-save").tap()
+        assertGone(app.navigationBars["単語を編集"], "保存しても閉じない")
+        XCTAssertTrue(row(0).label.contains("Sapporo2"), "編集が反映されない: \(row(0).label)")
+        XCTAssertTrue(row(1).label.contains("Hakodate"), "ほかの単語が変わった: \(row(1).label)")
+        XCTAssertFalse(row(2).exists, "編集で単語が増えた")
+        // 起動し直しても残っている
+        relaunch("keyboard")
+        openDictionary()
+        assertExists(row(0), "単語が保存されていない")
+        XCTAssertTrue(row(0).label.contains("Sapporo2"))
+    }
+
+    func testEditCanBeCancelled() {
+        launchDictionary(words: "Sapporo=さっぽろ")
+        assertExists(row(0), "単語が出ない")
+        row(0).tap()
+        let wordField = app.textFields["user-dictionary-word"]
+        assertExists(wordField, "編集の画面が出ない")
+        replaceText(wordField, with: "Changed")
+        app.buttons["キャンセル"].tap()
+        assertGone(app.navigationBars["単語を編集"], "キャンセルで閉じない")
+        XCTAssertTrue(row(0).label.contains("Sapporo"), "キャンセルしたのに変わった: \(row(0).label)")
+    }
+
+    func testDeleteWord() {
+        launchDictionary(words: "Alpha=あ|Bravo=び")
+        assertExists(row(1), "単語が出ない")
+        swipeToDelete(row(0))
+        assertGone(row(1), "削除できない")
+        XCTAssertTrue(row(0).label.contains("Bravo"), "残る単語が違う: \(row(0).label)")
+        // 起動し直しても消えたまま
+        relaunch("keyboard")
+        openDictionary()
+        assertExists(row(0), "単語が出ない")
+        XCTAssertTrue(row(0).label.contains("Bravo"))
+        XCTAssertFalse(row(1).exists, "削除が保存されていない")
+        swipeToDelete(row(0))
+        assertExists(emptyMessage(), "全部消しても空の案内が出ない")
+    }
+
+    // MARK: - 変換の学習を消す
+
+    private func tapLearningReset() {
+        let button = element("learning-reset")
+        assertExists(app.navigationBars.firstMatch, "キーボードの画面が出ない")
+        scrollTo(button)
+        assertExists(button, "「変換の学習を消す」が出ない")
+        button.tap()
+        assertExists(app.staticTexts["変換の学習を消しますか？"], "確認が出ない")
+    }
+
+    func testLearningResetCancelDoesNothing() {
+        launch("keyboard")
+        XCTAssertFalse(element("learning-reset-status").exists, "最初から「消えます」と出ている")
+        tapLearningReset()
+        // On iPhone the dialog is an action sheet with a cancel button; in a popover (newer iOS) there is none,
+        // and tapping outside the popover closes it
+        let cancel = app.buttons["キャンセル"]
+        if cancel.waitForExistence(timeout: 3) {
+            cancel.tap()
+        } else {
+            let dismiss = app.otherElements["PopoverDismissRegion"]
+            if dismiss.waitForExistence(timeout: 3) {
+                dismiss.tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
+            }
+        }
+        assertGone(app.staticTexts["変換の学習を消しますか？"], "キャンセルで確認が閉じない")
+        XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに頼んだことになっている")
+        // 起動し直しても、頼んだ印は書かれていない
+        relaunch("keyboard")
+        assertExists(app.navigationBars.firstMatch, "画面が出ない")
+        scrollTo(element("learning-reset"))
+        assertExists(element("learning-reset"), "「変換の学習を消す」が出ない")
+        XCTAssertFalse(element("learning-reset-status").exists, "キャンセルしたのに印が書かれた")
+    }
+
+    func testLearningResetWritesMarkAndKeepsWords() {
+        launch("keyboard", environment: ["USER_DICTIONARY": "Sapporo=さっぽろ"])
+        tapLearningReset()
+        element("learning-reset-confirm").tap()
+        let status = element("learning-reset-status")
+        assertExists(status, "頼んだあとの案内が出ない")
+        XCTAssertTrue(status.label.contains("次にキーボードを開いたときに消えます"), "案内が違う: \(status.label)")
+        // 起動し直しても、頼んだ印が残っている（キーボードが次に出たときに読む）
+        relaunch("keyboard")
+        assertExists(app.navigationBars.firstMatch, "画面が出ない")
+        scrollTo(element("learning-reset"))
+        assertExists(element("learning-reset"), "「変換の学習を消す」が出ない")
+        assertExists(element("learning-reset-status"), "頼んだ印が書かれていない")
+        // 登録した単語は消えない
+        openDictionary()
+        assertExists(row(0), "学習を消したら単語まで消えた")
+    }
+}
+
 /// PR のたびに動かす、アプリ本体の画面の基本（スイート smoke）
 final class AppSmokeUITests: AppUITestCase {
     func testFortuneMealDraws() {
