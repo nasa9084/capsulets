@@ -73,4 +73,19 @@ final class KeyboardLifecycleTests: XCTestCase {
         await drainMainQueue()
         XCTAssertLessThanOrEqual(KeyboardState.liveCount - baseline, 2)
     }
+
+    /// iOS loads keyboard controllers it never shows, and keeps some of them alive for the life of the process
+    /// (on a device the log showed 「状態を作成 → 読み込み」 with no 「表示」 and no 「状態を破棄」, and 生きている数 grew to 22).
+    /// testControllerCreatedButNeverShownDoesNotLeak releases its controllers, so it cannot see this: here they stay alive
+    func testLoadedButNeverShownControllersHoldNoKeyboardState() {
+        let baseline = KeyboardState.liveCount
+        var keptByIOS: [KeyboardViewController] = []
+        for _ in 0..<5 {
+            let controller = KeyboardViewController()
+            controller.loadViewIfNeeded()
+            keptByIOS.append(controller)
+        }
+        XCTAssertEqual(KeyboardState.liveCount, baseline, "a controller that was never shown must not hold a KeyboardState")
+        keptByIOS.removeAll()
+    }
 }

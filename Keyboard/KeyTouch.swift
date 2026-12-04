@@ -56,7 +56,8 @@ enum KeyTouchStats {
     private(set) static var cancelled = 0
     /// Number of times a new touch was handed over to the original key as the continuation of a cancelled touch
     private(set) static var linked = 0
-    private static var active = 0
+    /// Number of touches currently held by keys (a cancelled touch waiting for its continuation still counts as one)
+    private(set) static var active = 0
 
     static func began() {
         touches += 1
@@ -78,6 +79,11 @@ enum KeyTouchStats {
         } else {
             active = max(0, active - 1)
         }
+    }
+
+    /// A touch was dropped without an end (its end never arrived, or the key left the screen)
+    static func abandoned() {
+        active = max(0, active - 1)
     }
 
     /// Call when closing. If any keys were pressed, write one line, then reset the counts
@@ -198,10 +204,14 @@ final class KeyTouchView: UIView {
     /// Slack on the outside for treating a lift as "inside the key"
     static let slop: CGFloat = 24
 
+    /// The UIKit touch this key follows (kept to notice a touch whose end never arrived)
     private var tracking: UITouch?
+    /// The identity of the touch the logic follows (the UITouch, or a stand-in object in unit tests)
+    private var trackingID: ObjectIdentifier?
     private var start: CGPoint = .zero
     private var startTime: TimeInterval = 0
-    /// The finger's last state (screen coordinates). Used for the hand-over decision
+    /// The finger's last state (screen coordinates). Used for the hand-over decision.
+    /// While another key forwards the continuation of this key's touch, it is updated from that key's touch
     private(set) var motion: KeyTouchLink.Motion?
 
     /// State of this key's touch
@@ -210,18 +220,24 @@ final class KeyTouchView: UIView {
         /// Handling its own touch
         case own
         /// A new touch arrived, but it may be the continuation of a nearby key's (target) touch, so nothing has been done yet
-        case pending(target: KeyTouchView, lastPoint: CGPoint, ended: Bool)
+        case pending(target: KeyTouchView, lastPoint: CGPoint, lastTime: TimeInterval, ended: Bool)
         /// Its own touch is being handed to another key (target) as that key's continuation
         case forwarding(target: KeyTouchView)
-        /// Its own touch was cancelled by iOS. Waiting briefly in case a continuation touch arrives
+        /// Its own touch (or the touch continuing it) was cancelled by iOS. Waiting briefly in case a continuation touch arrives
         case awaitingContinuation
-        /// After being cancelled, it is receiving a new touch that arrived at another key as the continuation of its own touch
+        /// After being cancelled, it is receiving a new touch that arrived at another key (follower) as the continuation of its own touch
         case continued
     }
 
     private var mode: Mode = .idle
+    /// The key forwarding the continuation of this key's touch (only in .continued)
+    private weak var follower: KeyTouchView?
+    /// Invalidates timers of an earlier wait (a key can wait again before the earlier timer fires)
+    private var waitGeneration = 0
 
-    /// Whether a new touch that arrived at another key can become the continuation of this key's touch
+    /// Whether a new touch that arrived at another key can become the continuation of this key's touch.
+    /// This includes .continued: iOS can cancel the touch that continues this key as well (the finger is still moving fast),
+    /// and re-deliver the same finger again as yet another new touch
     var canBeContinued: Bool {
         switch mode {
         case .own, .awaitingContinuation: true
@@ -246,63 +262,176 @@ final class KeyTouchView: UIView {
         bounds.insetBy(dx: -Self.slop, dy: -Self.slop).contains(point)
     }
 
-    private func updateMotion(_ touch: UITouch) {
-        let point = touch.location(in: nil)
+    private func updateMotion(_ point: CGPoint, time: TimeInterval) {
         var velocity = CGVector.zero
-        if let motion, touch.timestamp > motion.time {
-            let dt = touch.timestamp - motion.time
+        if let motion, time > motion.time {
+            let dt = time - motion.time
             velocity = CGVector(dx: (point.x - motion.point.x) / dt, dy: (point.y - motion.point.y) / dt)
         }
-        motion = KeyTouchLink.Motion(point: point, time: touch.timestamp, velocity: velocity)
+        motion = KeyTouchLink.Motion(point: point, time: time, velocity: velocity)
     }
 
     private func reset() {
         tracking = nil
+        trackingID = nil
         motion = nil
         mode = .idle
         pendingFollowerView = nil
+        follower = nil
         KeyTouchCoordinator.unregister(self)
     }
 
-    // MARK: - Own touch
+    /// Drop the current touch without entering anything (its end will never arrive). Keeps the touch tally balanced
+    private func abandon() {
+        reset()
+    }
+
+    // MARK: - UIKit entry points
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         // Make sure the next touch can be received even if the end of the previous touch never arrived
         if let tracking, tracking.phase == .ended || tracking.phase == .cancelled {
             KeyboardLog.add("キー（\(kind)）: 前のタッチの終わりが届いていなかったので、記録を捨てた")
-            reset()
+            abandon()
             onCancelled()
         }
-        guard tracking == nil, case .idle = mode, let touch = touches.first else { return }
-        tracking = touch
-        start = touch.location(in: self)
-        startTime = touch.timestamp
-        let windowPoint = touch.location(in: nil)
-        if let (target, decision) = KeyTouchCoordinator.candidate(for: self, at: windowPoint, time: touch.timestamp) {
+        guard tracking == nil, let touch = touches.first else { return }
+        if touchBegan(ObjectIdentifier(touch), at: touch.location(in: nil), time: touch.timestamp) {
+            tracking = touch
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let tracking, touches.contains(tracking) else { return }
+        touchMoved(ObjectIdentifier(tracking), to: tracking.location(in: nil), time: tracking.timestamp)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let tracking, touches.contains(tracking) else { return }
+        touchEnded(ObjectIdentifier(tracking), at: tracking.location(in: nil), time: tracking.timestamp)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let tracking, touches.contains(tracking) else { return }
+        touchCancelled(ObjectIdentifier(tracking))
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // When removed from the screen, the end of a touch may never arrive, so discard only the record
+        if window == nil {
+            abandon()
+        }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onActivate()
+        return true
+    }
+
+    // MARK: - Touch logic (window coordinates; called by the UIKit entry points above, and directly by unit tests)
+
+    /// A new touch landed on this key. Returns whether this key follows it
+    @discardableResult
+    func touchBegan(_ id: ObjectIdentifier, at windowPoint: CGPoint, time: TimeInterval) -> Bool {
+        guard trackingID == nil else { return false }
+        switch mode {
+        case .idle:
+            break
+        default:
+            return false
+        }
+        trackingID = id
+        start = convert(windowPoint, from: nil)
+        startTime = time
+        if let (target, decision) = KeyTouchCoordinator.candidate(for: self, at: windowPoint, time: time) {
             switch decision {
             case .link(let distance):
                 if target.continueWith(self) {
                     // The original touch was already cancelled (the cancel arrived first). Link them right away
                     mode = .forwarding(target: target)
                     KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、取り消されたキー（\(target.kind)）の続きにした（\(Int(distance))pt）")
-                    return
+                    return true
                 }
                 // The original touch's cancel has not arrived yet. Wait briefly (this key does nothing in the meantime)
-                mode = .pending(target: target, lastPoint: windowPoint, ended: false)
+                mode = .pending(target: target, lastPoint: windowPoint, lastTime: time, ended: false)
+                waitGeneration += 1
+                let generation = waitGeneration
                 DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap) { [weak self] in
-                    self?.pendingTimedOut()
+                    guard let self, self.waitGeneration == generation else { return }
+                    self.pendingTimedOut()
                 }
-                return
+                return true
             case .separate(let reason):
                 KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチは、近くのキー（\(target.kind)）とは別の指とみなした（\(reason)）")
             }
         }
-        beginOwn(touch)
+        beginOwn(at: windowPoint, time: time)
+        return true
     }
 
-    private func beginOwn(_ touch: UITouch) {
+    func touchMoved(_ id: ObjectIdentifier, to windowPoint: CGPoint, time: TimeInterval) {
+        guard trackingID == id else { return }
+        switch mode {
+        case .own:
+            updateMotion(windowPoint, time: time)
+            let point = convert(windowPoint, from: nil)
+            onMoved(point, isInside(point))
+        case .pending(let target, _, _, _):
+            mode = .pending(target: target, lastPoint: windowPoint, lastTime: time, ended: false)
+        case .forwarding(let target):
+            target.continuationMoved(by: self, to: windowPoint, time: time)
+        default:
+            break
+        }
+    }
+
+    func touchEnded(_ id: ObjectIdentifier, at windowPoint: CGPoint, time: TimeInterval) {
+        guard trackingID == id else { return }
+        switch mode {
+        case .own:
+            finishOwn(at: convert(windowPoint, from: nil))
+        case .pending(let target, _, _, _):
+            // The finger lifted while waiting. A cancel may still come, so wait until it is decided
+            mode = .pending(target: target, lastPoint: windowPoint, lastTime: time, ended: true)
+        case .forwarding(let target):
+            reset()
+            target.continuationEnded(by: self, at: windowPoint)
+        default:
+            reset()
+        }
+    }
+
+    func touchCancelled(_ id: ObjectIdentifier) {
+        guard trackingID == id else { return }
+        switch mode {
+        case .own:
+            let last = motion.map { convert($0.point, from: nil) } ?? start
+            let distance = Int(hypot(last.x - start.x, last.y - start.y))
+            let duration = Int((ProcessInfo.processInfo.systemUptime - startTime) * 1000)
+            tracking = nil
+            trackingID = nil
+            if let next = KeyTouchCoordinator.pendingFollower(of: self) {
+                // The new touch had arrived first. Make it the continuation of this key's touch
+                KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）→ キー（\(next.kind)）の新しいタッチを続きにした")
+                link(next)
+                return
+            }
+            // A continuation may come, so wait briefly. If none comes, finish without entering anything
+            KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）")
+            awaitContinuation()
+        case .forwarding(let target):
+            // The continuation touch was cancelled too. The original key waits for yet another continuation
+            reset()
+            target.continuationCancelled(by: self)
+        default:
+            reset()
+        }
+    }
+
+    private func beginOwn(at windowPoint: CGPoint, time: TimeInterval) {
         mode = .own
-        updateMotion(touch)
+        updateMotion(windowPoint, time: time)
         KeyTouchCoordinator.register(self)
         KeyTouchStats.began()
         onBegan(start)
@@ -310,48 +439,14 @@ final class KeyTouchView: UIView {
 
     /// While waiting, the original key's cancel never came. Treat it as a different finger and handle it at this key
     private func pendingTimedOut() {
-        guard case .pending(let target, let lastPoint, let ended) = mode, let tracking else { return }
+        guard case .pending(let target, let lastPoint, let lastTime, let ended) = mode, trackingID != nil else { return }
         KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチは、キー（\(target.kind)）の取り消しが来なかったので、別の指とみなした")
-        beginOwn(tracking)
+        beginOwn(at: lastPoint, time: lastTime)
         let local = convert(lastPoint, from: nil)
         if ended {
             finishOwn(at: local)
         } else {
             onMoved(local, isInside(local))
-        }
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracking, touches.contains(tracking) else { return }
-        let windowPoint = tracking.location(in: nil)
-        switch mode {
-        case .own:
-            updateMotion(tracking)
-            let point = tracking.location(in: self)
-            onMoved(point, isInside(point))
-        case .pending(let target, _, _):
-            mode = .pending(target: target, lastPoint: windowPoint, ended: false)
-        case .forwarding(let target):
-            target.continuationMoved(to: windowPoint)
-        default:
-            break
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracking, touches.contains(tracking) else { return }
-        let windowPoint = tracking.location(in: nil)
-        switch mode {
-        case .own:
-            finishOwn(at: tracking.location(in: self))
-        case .pending(let target, _, _):
-            // The finger lifted while waiting. A cancel may still come, so wait until it is decided
-            mode = .pending(target: target, lastPoint: windowPoint, ended: true)
-        case .forwarding(let target):
-            reset()
-            target.continuationEnded(at: windowPoint)
-        default:
-            reset()
         }
     }
 
@@ -362,51 +457,26 @@ final class KeyTouchView: UIView {
         onEnded(point, isInside(point))
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracking, touches.contains(tracking) else { return }
-        switch mode {
-        case .own:
-            let point = tracking.location(in: self)
-            let distance = Int(hypot(point.x - start.x, point.y - start.y))
-            let duration = Int((ProcessInfo.processInfo.systemUptime - startTime) * 1000)
-            self.tracking = nil
-            if let follower = KeyTouchCoordinator.pendingFollower(of: self) {
-                // The new touch had arrived first. Make it the continuation of this key's touch
-                KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）→ キー（\(follower.kind)）の新しいタッチを続きにした")
-                KeyTouchStats.cancelled(continued: true)
-                mode = .continued
-                follower.confirmLink(to: self)
-                return
-            }
-            // A continuation may come, so wait briefly. If none comes, finish without entering anything
-            KeyboardLog.add("⚠️ キー（\(kind)）のタッチが iOS に取り消された（\(distance)pt 動いた、\(duration)ms）")
-            mode = .awaitingContinuation
-            DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap + KeyTouchLink.maxPrediction) { [weak self] in
-                guard let self, case .awaitingContinuation = self.mode else { return }
-                KeyTouchStats.cancelled(continued: false)
-                self.reset()
-                self.onCancelled()
-            }
-        case .forwarding(let target):
-            // The continuation touch was cancelled too. The original key also finishes without entering anything
-            reset()
-            target.continuationCancelled()
-        default:
-            reset()
+    /// Wait briefly for a new touch that continues this key's cancelled touch. If none comes, finish without entering anything
+    private func awaitContinuation() {
+        mode = .awaitingContinuation
+        follower = nil
+        waitGeneration += 1
+        let generation = waitGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + KeyTouchLink.maxGap + KeyTouchLink.maxPrediction) { [weak self] in
+            guard let self, self.waitGeneration == generation, case .awaitingContinuation = self.mode else { return }
+            KeyTouchStats.cancelled(continued: false)
+            self.reset()
+            self.onCancelled()
         }
     }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        // When removed from the screen, the end of a touch may never arrive, so discard only the record
-        if window == nil {
-            reset()
-        }
-    }
-
-    override func accessibilityActivate() -> Bool {
-        onActivate()
-        return true
+    /// Make the touch waiting on this key (next) its continuation
+    private func link(_ next: KeyTouchView) {
+        KeyTouchStats.cancelled(continued: true)
+        mode = .continued
+        follower = next
+        next.confirmLink(to: self)
     }
 
     // MARK: - Hand-over (called from other keys)
@@ -415,20 +485,21 @@ final class KeyTouchView: UIView {
     fileprivate var pendingFollowerView: KeyTouchView?
 
     /// Whether a new touch may continue this key, which is awaiting a cancel. If so, receive it as the continuation
-    func continueWith(_ follower: KeyTouchView) -> Bool {
+    func continueWith(_ next: KeyTouchView) -> Bool {
         guard case .awaitingContinuation = mode else {
             // Not cancelled yet. Remember it so they can be linked when the cancel arrives
-            pendingFollowerView = follower
+            pendingFollowerView = next
             return false
         }
         KeyTouchStats.cancelled(continued: true)
         mode = .continued
+        follower = next
         return true
     }
 
     /// Whether it is waiting to become the continuation of the cancelled key (target)
     func isPending(on target: KeyTouchView) -> Bool {
-        if case .pending(let pendingTarget, _, _) = mode {
+        if case .pending(let pendingTarget, _, _, _) = mode {
             return pendingTarget === target
         }
         return false
@@ -436,30 +507,32 @@ final class KeyTouchView: UIView {
 
     /// The cancel arrived and the link was decided (follower side)
     func confirmLink(to target: KeyTouchView) {
-        guard case .pending(let pendingTarget, let lastPoint, let ended) = mode, pendingTarget === target else { return }
+        guard case .pending(let pendingTarget, let lastPoint, let lastTime, let ended) = mode, pendingTarget === target else { return }
         KeyboardLog.add("引き継ぎ: キー（\(kind)）の新しいタッチを、キー（\(target.kind)）の続きにした（新しいタッチが先に届いた）")
+        waitGeneration += 1
         mode = .forwarding(target: target)
         if ended {
             reset()
-            target.continuationEnded(at: lastPoint)
+            target.continuationEnded(by: self, at: lastPoint)
         } else {
-            target.continuationMoved(to: lastPoint)
+            target.continuationMoved(by: self, to: lastPoint, time: lastTime)
         }
     }
 
-    func continuationMoved(to windowPoint: CGPoint) {
-        guard case .continued = mode else { return }
+    func continuationMoved(by sender: KeyTouchView, to windowPoint: CGPoint, time: TimeInterval) {
+        guard case .continued = mode, follower === sender else { return }
         let point = convert(windowPoint, from: nil)
         onMoved(point, isInside(point))
     }
 
-    func continuationEnded(at windowPoint: CGPoint) {
-        guard case .continued = mode else { return }
+    func continuationEnded(by sender: KeyTouchView, at windowPoint: CGPoint) {
+        guard case .continued = mode, follower === sender else { return }
         finishOwn(at: convert(windowPoint, from: nil))
     }
 
-    func continuationCancelled() {
-        guard case .continued = mode else { return }
+    /// iOS cancelled the touch that was continuing this key's touch. The finger is usually still moving and is re-delivered once more
+    func continuationCancelled(by sender: KeyTouchView) {
+        guard case .continued = mode, follower === sender else { return }
         reset()
         onCancelled()
     }
