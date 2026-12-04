@@ -585,8 +585,13 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         guard tab.waitForExistence(timeout: 30) else { return XCTFail("「キーボード」タブが出ない") }
         tab.tap()
         let link = element("user-dictionary")
-        guard link.waitForExistence(timeout: 15) else { return XCTFail("「単語の登録」が出ない") }
+        // Rows below the fold are not in the accessibility tree yet, so scroll before waiting for the link
+        _ = textView.waitForExistence(timeout: 15)
         scrollTo(link)
+        guard link.waitForExistence(timeout: 15) else {
+            attachScreen("dictionary-link-missing")
+            return XCTFail("「単語の登録」が出ない")
+        }
         link.tap()
         guard app.navigationBars["単語の登録"].waitForExistence(timeout: 15) else { return XCTFail("単語の登録の画面が開かない") }
         element("user-dictionary-add").tap()
