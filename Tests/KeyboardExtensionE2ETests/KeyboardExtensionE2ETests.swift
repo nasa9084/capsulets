@@ -633,7 +633,16 @@ final class KeyboardExtensionUserDictionaryE2ETests: KeyboardExtensionE2ETestCas
         XCTAssertTrue(row.label.contains(word) && row.label.contains(reading), "一覧の単語が違う: \(row.label)")
 
         // 2. 試し打ちの欄に戻って、よみを打つ。登録した単語が候補に出る
-        app.navigationBars["単語の登録"].buttons.firstMatch.tap()
+        // Go back to the screen with the typing area. The sheet may still be closing, so wait for the back button;
+        // if it is not found, swipe from the left edge instead
+        let back = app.navigationBars["単語の登録"].buttons.firstMatch
+        if back.waitForExistence(timeout: 10) {
+            back.tap()
+        } else {
+            attachScreen("dictionary-back-missing")
+            let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+            edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        }
         for _ in 0..<8 where !textView.isHittable {
             app.swipeDown()
         }
