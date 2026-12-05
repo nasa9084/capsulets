@@ -1,4 +1,7 @@
 import Foundation
+#if DEBUG
+import os
+#endif
 
 /// A record of what the keyboard did. The keyboard extension writes it, and the app's "Keyboard log" reads it.
 /// It lives in a file in the App Group, so the keyboard side can write only when Full Access is on
@@ -9,6 +12,9 @@ enum KeyboardLog {
     }
 
     private static let maxLines = 2000
+    #if DEBUG
+    private static let debugLogger = Logger(subsystem: "com.nasa9084.capsulets", category: "KeyboardLog")
+    #endif
     private static let queue = DispatchQueue(label: "com.nasa9084.capsulets.keyboard-log")
     private static let sessionKey = "keyboard.log.sessionOpen"
 
@@ -28,6 +34,10 @@ enum KeyboardLog {
     /// Append one line. Time and memory usage are added at the front
     static func add(_ message: String) {
         let line = "\(formatter.string(from: Date())) [\(memoryText())] \(message)"
+        #if DEBUG
+        // Also to the system log, so CI can read it from the simulator (the App Group file needs Full Access)
+        debugLogger.log("KeyboardLog \(line, privacy: .public)")
+        #endif
         queue.async {
             guard let url = fileURL else { return }
             var lines = (try? String(contentsOf: url, encoding: .utf8))?

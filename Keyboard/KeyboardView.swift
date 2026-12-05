@@ -354,6 +354,7 @@ struct FlickKey: View {
                         touch.start = nil
                         flick.update(nil)
                     },
+                    commitsCancelledFlick: true,
                     activate: { action(labels[0]) }
                 )
             }

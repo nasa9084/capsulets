@@ -73,4 +73,54 @@ final class KeyboardLifecycleTests: XCTestCase {
         await drainMainQueue()
         XCTAssertLessThanOrEqual(KeyboardState.liveCount - baseline, 2)
     }
+
+    /// iOS loads keyboard controllers it never shows, and keeps some of them alive for the life of the process
+    /// (on a device the log showed 「状態を作成 → 読み込み」 with no 「表示」 and no 「状態を破棄」, and 生きている数 grew to 22).
+    /// testControllerCreatedButNeverShownDoesNotLeak releases its controllers, so it cannot see this: here they stay alive
+    func testLoadedButNeverShownControllersHoldNoKeyboardState() {
+        let baseline = KeyboardState.liveCount
+        var keptByIOS: [KeyboardViewController] = []
+        for _ in 0..<5 {
+            let controller = KeyboardViewController()
+            controller.loadViewIfNeeded()
+            keptByIOS.append(controller)
+        }
+        XCTAssertEqual(KeyboardState.liveCount, baseline, "a controller that was never shown must not hold a KeyboardState")
+        keptByIOS.removeAll()
+    }
+
+    /// The displayed count is worked out from the live controllers, so a shown controller that iOS releases
+    /// without viewWillDisappear / viewDidDisappear cannot leave it stuck above zero
+    func testVisibleCountDropsWhenAShownControllerIsReleasedWithoutDisappearing() async {
+        let baseline = KeyboardViewController.visibleCount
+        let stateBaseline = KeyboardState.liveCount
+        autoreleasepool {
+            let controller = KeyboardViewController()
+            controller.loadViewIfNeeded()
+            controller.viewWillAppear(false)
+            XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        }
+        await drainMainQueue()
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+        XCTAssertEqual(KeyboardState.liveCount, stateBaseline)
+    }
+
+    /// A controller iOS keeps after hiding it is not counted as displayed (and so does not block the memory restart forever)
+    func testHiddenControllerKeptAliveIsNotCountedAsVisible() {
+        let baseline = KeyboardViewController.visibleCount
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        controller.viewWillAppear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        controller.viewWillDisappear(false)
+        controller.viewDidDisappear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+        // Shown again: the same controller counts once, not twice
+        controller.viewWillAppear(false)
+        controller.viewWillAppear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline + 1)
+        controller.viewWillDisappear(false)
+        controller.viewDidDisappear(false)
+        XCTAssertEqual(KeyboardViewController.visibleCount, baseline)
+    }
 }
