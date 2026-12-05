@@ -183,3 +183,60 @@ final class AppSmokeUITests: AppUITestCase {
         XCTAssertTrue(app.staticTexts["今日のごはんは"].waitForExistence(timeout: 10), "くじの結果が出ない")
     }
 }
+
+/// Clip notebook. The paste button is not automated (it needs the real clipboard), so clips are seeded with CLIPS_SEED
+final class ClipsUITests: AppUITestCase {
+    /// `CLIPS_SEED`: JSON array, newest first
+    private func launchWithClips(_ json: String) {
+        launch("clips", environment: ["CLIPS_SEED": json])
+    }
+
+    private let twoClips = #"[{"text":"alpha"},{"text":"beta"}]"#
+
+    func testEmptyStateExplainsHowToSave() {
+        launch("clips")
+        assertExists(app.staticTexts["クリップがありません"], "空の表示が出ない")
+        assertExists(text(containing: "ペースト"), "保存のしかたの説明が出ない")
+    }
+
+    func testTapCopiesAndShowsConfirmation() {
+        launchWithClips(twoClips)
+        assertExists(element("clip-alpha"), "クリップの行が出ない")
+        XCTAssertLessThan(element("clip-alpha").frame.minY, element("clip-beta").frame.minY, "新しい順になっていない")
+        element("clip-alpha").tap()
+        assertExists(app.staticTexts["コピーしました"], "コピーした表示が出ない")
+    }
+
+    func testSwipeDeleteRemovesTheClip() {
+        launchWithClips(twoClips)
+        assertExists(element("clip-alpha"), "クリップの行が出ない")
+        swipeToDelete(element("clip-alpha"))
+        assertGone(element("clip-alpha"), "削除できない")
+        assertExists(element("clip-beta"), "ほかのクリップまで消えた")
+        // Still gone after relaunching
+        relaunch("clips")
+        assertExists(element("clip-beta"), "残ったクリップが保存されていない")
+        assertGone(element("clip-alpha"), "削除が保存されていない")
+    }
+
+    func testPinMovesTheClipToTheTop() {
+        launchWithClips(twoClips)
+        assertExists(element("clip-beta"), "クリップの行が出ない")
+        element("clip-beta").swipeRight()
+        let pin = app.buttons["固定"]
+        assertExists(pin, "固定のボタンが出ない")
+        pin.tap()
+        assertExists(app.staticTexts["固定済み"], "固定済みの見出しが出ない")
+        XCTAssertLessThan(element("clip-beta").frame.minY, element("clip-alpha").frame.minY, "固定したクリップが上に出ない")
+    }
+
+    func testSearchFiltersTheList() {
+        launchWithClips(twoClips)
+        let field = app.searchFields.firstMatch
+        assertExists(field, "検索欄が出ない")
+        field.tap()
+        field.typeText("ALP")
+        assertGone(element("clip-beta"), "検索で絞られない")
+        assertExists(element("clip-alpha"), "一致するクリップが消えた")
+    }
+}

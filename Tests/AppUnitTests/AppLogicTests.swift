@@ -96,7 +96,7 @@ final class FortuneMealTests: XCTestCase {
     }
 
     func testRegistry() {
-        XCTAssertEqual(CapsuletRegistry.all.map(\.id), ["fortuneMeal"])
+        XCTAssertEqual(CapsuletRegistry.all.map(\.id), ["fortuneMeal", "clips"])
         XCTAssertNil(CapsuletRegistry.capsulet(id: "unknown"))
         // The keyboard and Ashiato moved to their own repositories (nasa9084/kanaria, nasa9084/wherebook)
         XCTAssertNil(CapsuletRegistry.capsulet(id: "keyboard"))

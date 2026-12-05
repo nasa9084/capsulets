@@ -29,9 +29,21 @@ enum AppTestSetup {
         // When KEEP_DATA=1, keep what was saved by the previous launch (to check that it was saved)
         if environment["KEEP_DATA"] != "1" {
             let defaults = AppGroup.defaults
-            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("fortuneMeal.") {
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("fortuneMeal.") || key.hasPrefix("clips.") {
                 defaults.removeObject(forKey: key)
             }
+            // CLIPS_SEED: a JSON array like [{"text":"a","pinned":true},{"text":"b"}], newest first. Put into the clip notebook at launch
+            if let json = environment["CLIPS_SEED"], let seed = try? JSONDecoder().decode([ClipSeed].self, from: Data(json.utf8)) {
+                let now = Date()
+                ClipsStore.save(seed.enumerated().map { index, item in
+                    Clip(text: item.text, createdAt: now.addingTimeInterval(-Double(index) * 60), pinned: item.pinned ?? false)
+                })
+            }
         }
+    }
+
+    private struct ClipSeed: Decodable {
+        var text: String
+        var pinned: Bool?
     }
 }

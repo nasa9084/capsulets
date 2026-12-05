@@ -8,9 +8,9 @@ Mac がないので、テストは GitHub Actions（`.github/workflows/test.yml`
 
 | ターゲット | 中身 | 載せるアプリ |
 | --- | --- | --- |
-| `AppUnitTests` | アプリ本体のロジック（ごはんくじのデータ、データの引き継ぎのファイル、App Group の ID） | `AppTestHost` |
-| `AppUITests` | アプリ本体の画面（ごはんくじ、データの引き継ぎの入口） | `AppTestHost` |
-| `CapsuletsLiteUITests` | CapsuletsLite が起動して、ごはんくじの画面が出る（タブなし） | `CapsuletsLite`（配布するものと同じターゲット） |
+| `AppUnitTests` | アプリ本体のロジック（ごはんくじ・クリップ帳のデータ、データの引き継ぎのファイル、App Group の ID） | `AppTestHost` |
+| `AppUITests` | アプリ本体の画面（ごはんくじ、クリップ帳、データの引き継ぎの入口） | `AppTestHost` |
+| `CapsuletsLiteUITests` | CapsuletsLite が起動して、ごはんくじの画面とタブ（ごはんくじ・クリップ帳）が出る | `CapsuletsLite`（配布するものと同じターゲット） |
 
 - `AppTestHost` は、アプリ本体の画面をテスト用のアプリに置いたもの。テスト用で、配布する IPA には入らない。`AppUnitTests`・`AppUITests` は `Tests` スキームで動かす
 - `AppTestHost` は Capsulets と同じ設定（App Group あり、`CAPSULETS_LITE` なし）でビルドする。
@@ -64,7 +64,7 @@ gh workflow run test.yml --ref <ブランチ> -f suites="unit app-ui"
 
 - ロジックで確かめられるものは、ユニットテスト（`Tests/AppUnitTests/`）に書く。速くて安定する
 - 指の動き・画面の配置でしか確かめられないものだけ、UI テスト（`Tests/AppUITests/`）に書く
-  - 起動時の状態は環境変数で渡す（`AppUITestCase.launch`。`CAPSULET` で出す capsulet を選ぶ）
+  - 起動時の状態は環境変数で渡す（`AppUITestCase.launch`。`CAPSULET` で出す capsulet を選ぶ。クリップ帳は `CLIPS_SEED` に JSON の配列（新しい順、`[{"text":"a","pinned":true}]`）を渡すと、起動時にクリップを入れる。ペーストボタンは UI テストでは押さない）
   - 決まった時間待つのではなく、表示が変わるのを待つ（`waitForExistence` など）
 - 新しいテストのクラスは、既存のスイートに自動で入る（`unit` はターゲットごと、UI はターゲットごと）。PR で毎回動かしたいものだけ `AppSmokeUITests` に入れる。smoke は数を増やさない
 - 新しいファイルは `project.yml` のフォルダに置けば、そのターゲットに入る
