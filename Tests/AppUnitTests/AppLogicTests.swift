@@ -96,68 +96,11 @@ final class FortuneMealTests: XCTestCase {
     }
 
     func testRegistry() {
-        XCTAssertEqual(CapsuletRegistry.all.map(\.id), ["fortuneMeal", "keyboard", "locationLog"])
+        XCTAssertEqual(CapsuletRegistry.all.map(\.id), ["fortuneMeal"])
         XCTAssertNil(CapsuletRegistry.capsulet(id: "unknown"))
-        XCTAssertNil(CapsuletRegistry.capsulet(id: "keyboard")?.importer)
+        // The keyboard and Ashiato moved to their own repositories (nasa9084/kanaria, nasa9084/wherebook)
+        XCTAssertNil(CapsuletRegistry.capsulet(id: "keyboard"))
+        XCTAssertNil(CapsuletRegistry.capsulet(id: "locationLog"))
     }
 }
 
-/// Settings saved by the app and read by the keyboard extension
-final class SharedKeyboardSettingsTests: XCTestCase {
-    override func tearDown() {
-        KeyboardSettings.accentColor = KeyboardSettings.defaultAccentColor
-        KeyboardSettings.wideAlignment = .center
-        KeyboardSettings.deleteFlickDistance = KeyboardSettings.defaultDeleteFlickDistance
-        SnippetStore.save([])
-        KeyboardLog.clear()
-    }
-
-    func testSettingsAreStoredInAppGroupWithPrefix() {
-        KeyboardSettings.accentColor = "FF9500"
-        KeyboardSettings.wideAlignment = .leading
-        KeyboardSettings.deleteFlickDistance = 48
-        let defaults = AppGroup.defaults
-        XCTAssertEqual(defaults.string(forKey: "keyboard.accentColor"), "FF9500")
-        XCTAssertEqual(defaults.string(forKey: "keyboard.wideAlignment"), "leading")
-        XCTAssertEqual(defaults.double(forKey: "keyboard.deleteFlickDistance"), 48)
-    }
-
-    func testUnknownStoredAlignmentFallsBackToCenter() {
-        AppGroup.defaults.set("diagonal", forKey: "keyboard.wideAlignment")
-        XCTAssertEqual(KeyboardSettings.wideAlignment, .center)
-    }
-
-    func testChoicesContainDefaults() {
-        XCTAssertTrue(KeyboardSettings.accentColorChoices.contains { $0.hex == KeyboardSettings.defaultAccentColor })
-        XCTAssertTrue(KeyboardSettings.deleteFlickDistanceChoices.contains { $0.distance == KeyboardSettings.defaultDeleteFlickDistance })
-    }
-
-    func testAppGroupIDIsDerivedFromBundleID() {
-        XCTAssertEqual(AppGroup.id, "group." + (Bundle.main.bundleIdentifier ?? ""))
-    }
-
-    func testSnippetsBrokenDataLoadsAsEmpty() {
-        AppGroup.defaults.set(Data("broken".utf8), forKey: "keyboard.snippets")
-        XCTAssertEqual(SnippetStore.load(), [])
-    }
-
-    /// The keyboard log (a file in the App Group). The app's "Keyboard log" screen reads this
-    func testKeyboardLogWritesAndClears() throws {
-        try XCTSkipIf(
-            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id) == nil,
-            "App Group の場所が使えない（テスト用アプリの entitlements が効いていない）"
-        )
-        KeyboardLog.clear()
-        KeyboardLog.add("1行目")
-        KeyboardLog.add("2行目")
-        KeyboardLog.flush()
-        let lines = KeyboardLog.load().map(\.line)
-        XCTAssertEqual(lines.count, 2)
-        // Newest first. The time and memory usage are added at the front
-        XCTAssertTrue(lines[0].hasSuffix(" 2行目"), lines[0])
-        XCTAssertTrue(lines[1].contains("MB] 1行目"), lines[1])
-        XCTAssertTrue(KeyboardLog.text().contains("1行目"))
-        KeyboardLog.clear()
-        XCTAssertTrue(KeyboardLog.load().isEmpty)
-    }
-}

@@ -22,7 +22,7 @@ env:
   MARKETING_VERSION: "1.0"
 
 jobs:
-  # The build runs code fetched from outside (dependencies such as the conversion engine, and XcodeGen).
+  # The build runs code fetched from outside (XcodeGen).
   # So that it cannot tamper with releases, this job gets read-only permissions and no persisted token
   build:
     runs-on: xcode-27
@@ -80,10 +80,13 @@ jobs:
         # so embed only the entitlements with no certificate (ad-hoc). SideStore re-signs it for real.
         run: |
           APP="build/Build/Products/Release-iphoneos/$APP_NAME.app"
-          # Sign the inner extensions first
-          codesign -f -s - --entitlements Entitlements/CapsuletsKeyboard.entitlements "$APP/PlugIns/CapsuletsKeyboard.appex"
+          # The app has no extensions any more
+          if [ -d "$APP/PlugIns" ]; then
+            echo "::error::$APP_NAME.app に拡張機能が入っている"
+            ls "$APP/PlugIns"
+            exit 1
+          fi
           codesign -f -s - --entitlements Entitlements/Capsulets.entitlements "$APP"
-          codesign -d --entitlements - "$APP/PlugIns/CapsuletsKeyboard.appex"
           codesign -d --entitlements - "$APP"
 
       - name: Package IPA
@@ -99,10 +102,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Build and check that the split-out apps (being prepared for the App Store; not distributed yet) are not broken.
-      # Do this after producing and handing over the Capsulets IPA; what it produces goes into neither the IPA nor the release.
-      # Built with the same derivedDataPath and settings, so the conversion engine and the rest are reused from the build above
-      - name: Build standalone apps (unsigned, not published)
+      # Build and check that CapsuletsLite (the App Store candidate; distributed by testflight.yml, not here) is not broken.
+      # Do this after producing and handing over the Capsulets IPA; what it produces goes into neither the IPA nor the release
+      - name: Build CapsuletsLite (unsigned, not published)
         run: |
           start=$SECONDS
           xcodebuild \
@@ -118,45 +120,32 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
-          echo "- 分けたアプリのビルド: $((SECONDS - start)) 秒" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CapsuletsLite のビルド: $((SECONDS - start)) 秒" >> "$GITHUB_STEP_SUMMARY"
 
-      # Check that each split-out app contains only the permissions and settings it uses
-      - name: Check standalone apps
+      # Check that each app contains only the permissions and settings it uses
+      - name: Check apps
         run: |
           P=build/Build/Products/Release-iphoneos
+          app=CapsuletsLite.app
           fail=0
           get() { /usr/libexec/PlistBuddy -c "Print :$2" "$P/$1/Info.plist" 2>/dev/null; }
           expect() { if [ "$2" != "$3" ]; then echo "::error::$1: 「$3」のはずが「$2」"; fail=1; fi; }
-          for app in CapsuletsLite.app KeyboardApp.app LocationLogApp.app KeyboardApp.app/PlugIns/KeyboardAppExtension.appex; do
-            echo "$app: $(get "$app" CFBundleIdentifier) / $(get "$app" CFBundleDisplayName)"
-            [ -f "$P/$app/PrivacyInfo.xcprivacy" ] || { echo "::error::$app に PrivacyInfo.xcprivacy がない"; fail=1; }
-            expect "$app CFBundleURLTypes" "$(get "$app" CFBundleURLTypes)" ""
-          done
+          echo "$app: $(get "$app" CFBundleIdentifier) / $(get "$app" CFBundleDisplayName)"
+          expect "$app CFBundleIdentifier" "$(get "$app" CFBundleIdentifier)" tech.web-apps.capsulets
+          [ -f "$P/$app/PrivacyInfo.xcprivacy" ] || { echo "::error::$app に PrivacyInfo.xcprivacy がない"; fail=1; }
+          expect "$app CFBundleURLTypes" "$(get "$app" CFBundleURLTypes)" ""
           # iPhone only (UIDeviceFamily = [1]). With iPad, App Store Connect requires all four orientations
-          for app in CapsuletsLite.app KeyboardApp.app LocationLogApp.app KeyboardApp.app/PlugIns/KeyboardAppExtension.appex; do
-            expect "$app UIDeviceFamily:0" "$(get "$app" UIDeviceFamily:0)" 1
-            expect "$app UIDeviceFamily:1" "$(get "$app" UIDeviceFamily:1)" ""
-          done
-          expect "KeyboardAppExtension CFBundleIdentifier" "$(get KeyboardApp.app/PlugIns/KeyboardAppExtension.appex CFBundleIdentifier)" tech.web-apps.kanaria.keyboard
-          for app in CapsuletsLite.app KeyboardApp.app LocationLogApp.app; do
-            expect "$app ITSAppUsesNonExemptEncryption" "$(get "$app" ITSAppUsesNonExemptEncryption)" false
-          done
-          # Location is for the location log app only
-          for app in CapsuletsLite.app KeyboardApp.app; do
-            expect "$app UIBackgroundModes" "$(get "$app" UIBackgroundModes)" ""
-            expect "$app NSLocationWhenInUseUsageDescription" "$(get "$app" NSLocationWhenInUseUsageDescription)" ""
-          done
-          expect "LocationLogApp UIBackgroundModes" "$(get LocationLogApp.app UIBackgroundModes:0)" location
-          [ -n "$(get LocationLogApp.app NSLocationAlwaysAndWhenInUseUsageDescription)" ] || { echo "::error::足あとのアプリに位置情報の説明がない"; fail=1; }
-          # The extension is for the keyboard app only
-          for app in CapsuletsLite.app LocationLogApp.app; do
-            [ ! -d "$P/$app/PlugIns" ] || { echo "::error::$app に拡張機能が入っている"; fail=1; }
-          done
-          expect "KeyboardAppExtension RequestsOpenAccess" \
-            "$(get KeyboardApp.app/PlugIns/KeyboardAppExtension.appex NSExtension:NSExtensionAttributes:RequestsOpenAccess)" true
-          for app in KeyboardApp.app LocationLogApp.app; do
-            [ -f "$P/$app/ja.lproj/InfoPlist.strings" ] || { echo "::error::$app に日本語の名前がない"; fail=1; }
-          done
+          expect "$app UIDeviceFamily:0" "$(get "$app" UIDeviceFamily:0)" 1
+          expect "$app UIDeviceFamily:1" "$(get "$app" UIDeviceFamily:1)" ""
+          expect "$app ITSAppUsesNonExemptEncryption" "$(get "$app" ITSAppUsesNonExemptEncryption)" false
+          expect "$app UIBackgroundModes" "$(get "$app" UIBackgroundModes)" ""
+          expect "$app NSLocationWhenInUseUsageDescription" "$(get "$app" NSLocationWhenInUseUsageDescription)" ""
+          [ ! -d "$P/$app/PlugIns" ] || { echo "::error::$app に拡張機能が入っている"; fail=1; }
+          # The SideStore app (Capsulets.app) no longer needs location permission or background modes
+          expect "$APP_NAME.app UIBackgroundModes" "$(get "$APP_NAME.app" UIBackgroundModes)" ""
+          expect "$APP_NAME.app NSLocationWhenInUseUsageDescription" "$(get "$APP_NAME.app" NSLocationWhenInUseUsageDescription)" ""
+          expect "$APP_NAME.app NSLocationAlwaysAndWhenInUseUsageDescription" "$(get "$APP_NAME.app" NSLocationAlwaysAndWhenInUseUsageDescription)" ""
+          expect "$APP_NAME.app CFBundleIdentifier" "$(get "$APP_NAME.app" CFBundleIdentifier)" "$BUNDLE_ID"
           exit $fail
 
   # This is the only job that can write releases. It runs no code from the repository or from outside; it just places the built IPA
