@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct CapsuletsApp: App {
     init() {
-        // What to run at launch (such as resuming Ashiato's location recording). This path is also taken when iOS launches the app in the background for a location notification
+        // What each capsulet needs to run at launch (none of the current capsulets uses it)
         for capsulet in CapsuletRegistry.all {
             capsulet.onLaunch?()
         }
@@ -16,7 +16,7 @@ struct CapsuletsApp: App {
     }
 }
 
-/// Switch capsulets with the tabs at the bottom of the screen
+/// Switch capsulets with the tabs at the bottom of the screen (with only one capsulet, no tabs are shown)
 struct RootView: View {
     /// Open the capsulet that was last open next time too
     @AppStorage("app.selectedCapsulet") private var selection = CapsuletRegistry.all.first?.id ?? ""

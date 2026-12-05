@@ -1,14 +1,14 @@
 import Foundation
 
-/// Storage shared by the app and its extensions (such as the keyboard) (all capsulets use one App Group).
-/// For split-out apps (the keyboard app), it is an App Group of just that app and its extension.
-/// An app without an App Group (built with NO_APP_GROUP) uses the UserDefaults inside the app
+/// Storage of the capsulets. The SideStore Capsulets app keeps its data in an App Group (all capsulets use one App Group;
+/// the data stays there even though the app no longer has extensions).
+/// An app without an App Group (built with NO_APP_GROUP, such as CapsuletsLite) uses the UserDefaults inside the app
 enum AppGroup {
     static let baseBundleID = "com.nasa9084.capsulets"
     /// The suffix of an extension's Bundle ID (stripped to get back to the main app's Bundle ID).
-    /// ".keyboard" (lowercase) is the Kanaria extension. An App ID registered with Apple must match exactly, including case,
-    /// and the one registered was lowercase, so Kanaria's extension uses lowercase. The Capsulets main app's extension is ".Keyboard"
-    static let extensionBundleSuffixes = [".Keyboard", ".keyboard", ".Widgets"]
+    /// Capsulets has no extensions any more; the former keyboard (".Keyboard") and widget (".Widgets") suffixes are kept
+    /// so the App Group ID logic stays unchanged. The comparison is case-sensitive
+    static let extensionBundleSuffixes = [".Keyboard", ".Widgets"]
 
     /// SideStore re-signs with the Team ID appended to the Bundle ID and the App Group ID.
     /// (Example: com.nasa9084.capsulets.ABCDE12345 / group.com.nasa9084.capsulets.ABCDE12345)

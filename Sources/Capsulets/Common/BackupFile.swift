@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Common building blocks for writing data out to, and reading it from, a single JSON file (Gohan Kuji and the keyboard).
+/// Common building blocks for writing data out to, and reading it from, a single JSON file (Gohan Kuji).
 /// Used when carrying data over to another app (different apps cannot read each other's storage)
 enum BackupFile {
     enum ReadError: LocalizedError {
@@ -35,7 +35,7 @@ enum BackupFile {
         return data
     }
 
-    /// The name of the exported file (example: capsulets-keyboard-2026-12-01.json)
+    /// The name of the exported file (example: capsulets-fortune-meal-2026-12-01.json)
     static func filename(_ name: String, date: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

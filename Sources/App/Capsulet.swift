@@ -37,15 +37,16 @@ struct CapsuletImporter {
 }
 
 /// The list of capsulets laid out in the tabs. Add new sub-apps here.
-/// Which ones to include is decided at build time for each app (target). The code of capsulets that are not included does not go into that app
-/// (the location permission and the keyboard extension are also attached only to the app that includes them. See project.yml)
+/// With only one capsulet, RootView shows it without a tab bar.
+/// Which ones to include can be decided at build time for each app (target) with CAPSULETS_LITE (see project.yml).
+/// The keyboard and Ashiato moved to their own repositories (nasa9084/kanaria, nasa9084/wherebook)
 enum CapsuletRegistry {
     #if CAPSULETS_LITE
-    /// Capsulets after splitting the keyboard and Ashiato into separate apps (the app that gathers small utilities)
+    /// The App Store candidate (CapsuletsLite)
     static let all: [Capsulet] = [fortuneMeal]
     #else
-    /// The Capsulets currently distributed via SideStore (everything included)
-    static let all: [Capsulet] = [fortuneMeal, keyboard, locationLog]
+    /// The Capsulets distributed via SideStore
+    static let all: [Capsulet] = [fortuneMeal]
     #endif
 
     static func capsulet(id: String) -> Capsulet? {
@@ -68,20 +69,4 @@ enum CapsuletRegistry {
     ) {
         FortuneMealView()
     }
-
-    #if !CAPSULETS_LITE
-    private static let keyboard = Capsulet(id: "keyboard", title: "キーボード", systemImage: "keyboard") {
-        KeyboardGuideView()
-    }
-
-    private static let locationLog = Capsulet(
-        id: "locationLog",
-        title: "足あと",
-        systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-        // Resume location recording. This path is also taken when iOS launches the app in the background for a location notification
-        onLaunch: { LocationRecorder.shared.start() }
-    ) {
-        LocationLogView()
-    }
-    #endif
 }
