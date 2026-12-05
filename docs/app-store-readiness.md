@@ -59,7 +59,7 @@ Kanaria と Wherebook だけ。`Capsulets` の未署名＋ad-hoc の IPA と Sid
 - 秘密の値かチーム ID が無いときは、何もせずに（エラーにせずに）終わる
 - 署名: `xcodebuild archive` は署名しない（`CODE_SIGNING_ALLOWED=NO`。API キーも渡さない）。署名するのは `-exportArchive` だけで、`-allowProvisioningUpdates -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID` を付けた自動署名（method `app-store-connect`）。配布用の証明書は Apple 側のクラウド証明書（[Cloud-managed certificates](https://developer.apple.com/help/account/create-certificates/cloud-managed-certificates/)）で、秘密鍵は CI に来ない。プロファイルは xcodebuild が作る。書き出しの `destination` を `upload` にして、そのまま App Store Connect に送る
   - archive で署名すると「Apple Development」の証明書が要り、毎回まっさらな CI のマシンには秘密鍵が無いので、xcodebuild が実行のたびに開発用の証明書を API で作り、上限に達して失敗した（2026-12）。archive だけ `CODE_SIGN_IDENTITY="Apple Distribution"` にする手は、自動署名では「conflicting code signing identity」で通らない（[Forums 713058](https://developer.apple.com/forums/thread/713058)）
-  - 書き出しは archive の署名に入っている entitlements しか引き継がない（署名の無いものは App Group などが落ちる）。そのため archive のあと、各バンドルをそのターゲットの entitlements で ad-hoc 署名（証明書なし）してから書き出す。entitlements の `$(…)` はビルド設定で展開し、署名に入ったことを確かめる
+  - 書き出しは archive の署名に入っている entitlements しか引き継がない（署名の無いものは App Group などが落ちる）。そのため archive のあと、各バンドルをそのターゲットの entitlements で ad-hoc 署名（証明書なし）してから書き出す。バンドルを作るターゲットは、プロジェクトの全ターゲットのビルド設定から bundle ID が一致するものを1つだけ選ぶ（スキームのビルド設定には、埋め込む拡張機能のターゲットが入らない）。entitlements の `$(…)` はビルド設定で展開し、署名に入ったことを確かめる
 - 版は `1.0`、ビルド番号はこのワークフローの実行番号（送るたびに増える）
 - チーム ID は `project.yml` の先頭の `APP_STORE_TEAM_ID`（`DEVELOPMENT_TEAM` に入る）。秘密ではないのでリポジトリに書く
 - 変換エンジン（版を固定した外のパッケージ）がビルドされるのは archive のステップで、そこには API キーを渡さない（キーは書き出しのステップだけ。そこでは何もコンパイルしない）。パッケージは秘密の値を渡す前に取ってくる。`Package.resolved` をコミットすると、依存の依存も固定できる（上の表）
