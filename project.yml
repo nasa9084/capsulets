@@ -42,17 +42,19 @@ targets:
   #   CAPSULETS_LITE  choose the capsulets laid out in the tabs (CapsuletRegistry in Sources/App/Capsulet.swift)
   #   NO_APP_GROUP    have no App Group. Save to UserDefaults inside the app
 
-  # The App Store edition of Capsulets. Currently only Gohan Kuji (with a single capsulet, no tabs are shown)
+  # The App Store edition of Capsulets. Currently Gohan Kuji and the clip notebook (two capsulets, so the tabs are shown)
   CapsuletsLite:
     type: application
     platform: iOS
     sources:
       - Sources/App
       - Sources/Capsulets/FortuneMeal
+      - Sources/Capsulets/Clips
       - Sources/Capsulets/Common
       - Sources/Assets.xcassets
       - Shared/AppGroup.swift
       - Shared/FortuneMeal
+      - Shared/Clips
       - path: Apps/CapsuletsLite/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:

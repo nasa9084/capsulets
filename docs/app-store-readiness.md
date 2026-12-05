@@ -9,7 +9,7 @@ Capsulets（`CapsuletsLite`）を App Store（途中で TestFlight）に出す�
 
 | ターゲット | 中身 | 許可・拡張機能 | 配布 |
 | --- | --- | --- | --- |
-| `Capsulets` | 小さな道具をまとめたアプリ（今はごはんくじだけ。1 つならタブは出さない） | App Group（ごはんくじのデータの保存先）・URL スキーム | SideStore で配り続ける（`build.yml`） |
+| `Capsulets` | 小さな道具をまとめたアプリ（今はごはんくじとクリップ帳。1 つだけならタブは出さない） | App Group（ごはんくじのデータの保存先）・URL スキーム | SideStore で配り続ける（`build.yml`） |
 | `CapsuletsLite` | 同じ中身の App Store 向け | なし | TestFlight（`testflight.yml`）。App Store に出すかは未定 |
 
 - 新しい道具は `Sources/App/Capsulet.swift` の `CapsuletRegistry`（`CAPSULETS_LITE` の側）と `project.yml` の `CapsuletsLite` のソースに足す
