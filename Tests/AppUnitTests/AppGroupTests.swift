@@ -8,6 +8,9 @@ final class AppGroupTests: XCTestCase {
     }
 
     func testExtensionSuffixUsesBaseGroup() {
+        XCTAssertEqual(AppGroup.groupID(forBundleID: "com.nasa9084.capsulets.Share"), "group.com.nasa9084.capsulets")
+        XCTAssertEqual(AppGroup.groupID(forBundleID: "com.nasa9084.capsulets.ABCDE12345.Share"),
+                       "group.com.nasa9084.capsulets.ABCDE12345")
         XCTAssertEqual(AppGroup.groupID(forBundleID: "com.nasa9084.capsulets.Keyboard"), "group.com.nasa9084.capsulets")
         XCTAssertEqual(AppGroup.groupID(forBundleID: "com.nasa9084.capsulets.Widgets"), "group.com.nasa9084.capsulets")
     }
