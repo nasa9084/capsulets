@@ -241,3 +241,34 @@ final class ClipsStoreTests: XCTestCase {
         XCTAssertEqual(CapsuletRegistry.all.map(\.id), ["fortuneMeal", "clips"], "after Gohan Kuji")
     }
 }
+
+/// Reading what the paste button or the share sheet hands over
+final class ClipsItemProvidersTests: XCTestCase {
+    func testPlainTextIsRead() async {
+        let text = await ClipsItemProviders.text(from: [NSItemProvider(object: "hello" as NSString)])
+        XCTAssertEqual(text, "hello")
+    }
+
+    func testWebURLIsReadAsItsString() async throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/a?b=c"))
+        let text = await ClipsItemProviders.text(from: [NSItemProvider(object: url as NSURL)])
+        XCTAssertEqual(text, "https://example.com/a?b=c")
+    }
+
+    func testFileURLIsIgnored() async {
+        let text = await ClipsItemProviders.text(from: [NSItemProvider(object: URL(fileURLWithPath: "/tmp/x.txt") as NSURL)])
+        XCTAssertNil(text)
+    }
+
+    func testFirstReadableProviderWins() async throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com"))
+        let text = await ClipsItemProviders.text(from: [NSItemProvider(object: url as NSURL), NSItemProvider(object: "memo" as NSString)])
+        // Providers are read in order; the first readable one wins
+        XCTAssertEqual(text, "https://example.com")
+    }
+
+    func testNothingReadable() async {
+        let text = await ClipsItemProviders.text(from: [])
+        XCTAssertNil(text)
+    }
+}

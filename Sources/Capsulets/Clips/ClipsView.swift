@@ -215,7 +215,7 @@ struct ClipsView: View {
     }
 
     private func savePasted(_ providers: [NSItemProvider]) async {
-        guard let text = await ClipsPasteboard.text(from: providers), ClipLogic.normalized(text) != nil else {
+        guard let text = await ClipsItemProviders.text(from: providers), ClipLogic.normalized(text) != nil else {
             showToast("保存できるテキストがありません")
             return
         }
@@ -237,38 +237,6 @@ struct ClipsView: View {
         ClipsStore.applyExport(export)
         reload()
         backupMessage = "読み込みました（\(ClipsBackup.summary(export))）。"
-    }
-}
-
-/// Read text out of what the paste button hands over
-enum ClipsPasteboard {
-    /// Plain text first. A web URL (without text) is stored as its string. Images and files are ignored
-    static func text(from providers: [NSItemProvider]) async -> String? {
-        for provider in providers {
-            if provider.canLoadObject(ofClass: String.self), let string = await loadString(provider) {
-                return string
-            }
-            if provider.canLoadObject(ofClass: URL.self), let url = await loadURL(provider), !url.isFileURL {
-                return url.absoluteString
-            }
-        }
-        return nil
-    }
-
-    private static func loadString(_ provider: NSItemProvider) async -> String? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadObject(ofClass: String.self) { string, _ in
-                continuation.resume(returning: string)
-            }
-        }
-    }
-
-    private static func loadURL(_ provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                continuation.resume(returning: url)
-            }
-        }
     }
 }
 

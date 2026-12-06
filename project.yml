@@ -23,6 +23,8 @@ targets:
     sources:
       - Sources
       - Shared
+    dependencies:
+      - target: CapsuletsShare
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nasa9084.capsulets
@@ -35,6 +37,35 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme: {}
+
+  # Share extension: "Share > Capsulets" saves the shared text or URL to the clip notebook.
+  # It writes to the App Group shared with Capsulets, so only the SideStore app has it (CapsuletsLite has no App Group)
+  CapsuletsShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Shared/AppGroup.swift
+      - Shared/Clips/ClipsStore.swift
+      - Shared/Clips/ClipsItemProviders.swift
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        # SideStore uses this name for the App ID name, so keep it alphanumeric. It is also the name shown in the share sheet
+        CFBundleDisplayName: Capsulets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nasa9084.capsulets.Share
+        CODE_SIGN_ENTITLEMENTS: Entitlements/CapsuletsShare.entitlements
 
   # ---- The App Store candidate (TestFlight via .github/workflows/testflight.yml; not on the App Store yet) ----
   # Built from the same sources as Capsulets above. Only the folders of the capsulets the app uses are included.

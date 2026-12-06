@@ -1,14 +1,14 @@
 import Foundation
 
-/// Storage of the capsulets. The SideStore Capsulets app keeps its data in an App Group (all capsulets use one App Group;
-/// the data stays there even though the app no longer has extensions).
+/// Storage of the capsulets. The SideStore Capsulets app keeps its data in an App Group (all capsulets use one App Group),
+/// shared with its share extension (".Share").
 /// An app without an App Group (built with NO_APP_GROUP, such as CapsuletsLite) uses the UserDefaults inside the app
 enum AppGroup {
     static let baseBundleID = "com.nasa9084.capsulets"
     /// The suffix of an extension's Bundle ID (stripped to get back to the main app's Bundle ID).
-    /// Capsulets has no extensions any more; the former keyboard (".Keyboard") and widget (".Widgets") suffixes are kept
+    /// ".Share" is the share extension. The former keyboard (".Keyboard") and widget (".Widgets") suffixes are kept
     /// so the App Group ID logic stays unchanged. The comparison is case-sensitive
-    static let extensionBundleSuffixes = [".Keyboard", ".Widgets"]
+    static let extensionBundleSuffixes = [".Share", ".Keyboard", ".Widgets"]
 
     /// SideStore re-signs with the Team ID appended to the Bundle ID and the App Group ID.
     /// (Example: com.nasa9084.capsulets.ABCDE12345 / group.com.nasa9084.capsulets.ABCDE12345)

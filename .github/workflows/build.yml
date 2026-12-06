@@ -80,13 +80,16 @@ jobs:
         # so embed only the entitlements with no certificate (ad-hoc). SideStore re-signs it for real.
         run: |
           APP="build/Build/Products/Release-iphoneos/$APP_NAME.app"
-          # The app has no extensions any more
-          if [ -d "$APP/PlugIns" ]; then
-            echo "::error::$APP_NAME.app に拡張機能が入っている"
-            ls "$APP/PlugIns"
+          # The only extension is the share extension
+          actual=$(ls "$APP/PlugIns" 2>/dev/null | tr '\n' ' ')
+          if [ "$actual" != "CapsuletsShare.appex " ]; then
+            echo "::error::$APP_NAME.app の拡張機能が想定と違う: $actual"
             exit 1
           fi
+          # Sign the inner extension first
+          codesign -f -s - --entitlements Entitlements/CapsuletsShare.entitlements "$APP/PlugIns/CapsuletsShare.appex"
           codesign -f -s - --entitlements Entitlements/Capsulets.entitlements "$APP"
+          codesign -d --entitlements - "$APP/PlugIns/CapsuletsShare.appex"
           codesign -d --entitlements - "$APP"
 
       - name: Package IPA
