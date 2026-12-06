@@ -5,6 +5,8 @@ enum ClipsItemProviders {
     /// Plain text first. A web URL (without text) is stored as its string. Images and files are ignored
     static func text(from providers: [NSItemProvider]) async -> String? {
         for provider in providers {
+            // A file URL can also be read as a String (its path URL), so skip files before trying text
+            if provider.hasItemConformingToTypeIdentifier("public.file-url") { continue }
             if provider.canLoadObject(ofClass: String.self), let string = await loadString(provider) {
                 return string
             }
